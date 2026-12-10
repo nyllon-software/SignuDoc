@@ -30,6 +30,14 @@ release says when it does.
   and a Finish setting up button. A migration adds `templates.fields_revision`
   and `templates.pages`.
 
+### Changed
+
+- A signer's drawn or uploaded signature is kept for the account that
+  confirmed their address, and offered on that address's next signing link,
+  with no checkbox and no need to be signed in to SignuDoc in that browser.
+- The signature upload tab has one full-width "Choose file" button in place
+  of the browser's file input.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers
