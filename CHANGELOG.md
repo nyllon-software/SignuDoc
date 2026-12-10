@@ -29,6 +29,9 @@ release says when it does.
   signer has a Signature field is listed as not ready, with what is missing
   and a Finish setting up button. A migration adds `templates.fields_revision`
   and `templates.pages`.
+- Copy recipients get an email as soon as the envelope is sent, naming who
+  was asked to sign, with the document as sent attached when it fits. They
+  still get the signed copy when everyone has signed.
 
 ## [0.9.9] - 2026-12-08
 
