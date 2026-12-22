@@ -1,4 +1,4 @@
-// Browser-only: makes an uploaded image the same transparent, size-capped PNG a drawn signature is.
+// Browser-only: crops a drawn signature to its ink, and makes an uploaded image the same kind of transparent PNG.
 
 import { MAX_DRAWN_SIGNATURE_BYTES } from "./schemas/field.ts";
 
@@ -69,6 +69,32 @@ export function clearPaper(
   return right < 0 ? null : { bottom, left, right, top };
 }
 
+function cropToInk(
+  source: HTMLCanvasElement,
+  ink: NonNullable<ReturnType<typeof clearPaper>>,
+): HTMLCanvasElement {
+  const padding = 8;
+  const left = Math.max(0, ink.left - padding);
+  const top = Math.max(0, ink.top - padding);
+  const cropped = document.createElement("canvas");
+
+  cropped.width = Math.min(source.width, ink.right + padding + 1) - left;
+  cropped.height = Math.min(source.height, ink.bottom + padding + 1) - top;
+  cropped.getContext("2d")!.drawImage(source, -left, -top);
+
+  return cropped;
+}
+
+/** The drawing without the empty pad around it, which would shrink it in its field. */
+export function drawnSignatureImage(pad: HTMLCanvasElement): string {
+  const { data } = pad
+    .getContext("2d")!
+    .getImageData(0, 0, pad.width, pad.height);
+  const ink = clearPaper(data, pad.width, pad.height);
+
+  return (ink ? cropToInk(pad, ink) : pad).toDataURL("image/png");
+}
+
 function toPngDataUrl(source: HTMLCanvasElement, scale: number): string {
   const canvas = document.createElement("canvas");
 
@@ -120,15 +146,7 @@ export async function signatureImageFromFile(file: File): Promise<string> {
 
   context.putImageData(data, 0, 0);
 
-  const padding = 8;
-  const cropLeft = Math.max(0, bounds.left - padding);
-  const cropTop = Math.max(0, bounds.top - padding);
-  const cropped = document.createElement("canvas");
-
-  cropped.width = Math.min(work.width, bounds.right + padding + 1) - cropLeft;
-  cropped.height = Math.min(work.height, bounds.bottom + padding + 1) - cropTop;
-  cropped.getContext("2d")!.drawImage(work, -cropLeft, -cropTop);
-
+  const cropped = cropToInk(work, bounds);
   let fit = Math.min(1, MAX_WIDTH / cropped.width, MAX_HEIGHT / cropped.height);
   let dataUrl = toPngDataUrl(cropped, fit);
 
