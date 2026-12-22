@@ -2,8 +2,10 @@
 
 import {
   CheckIcon,
+  ChevronDownIcon,
   ClockIcon,
   DownloadIcon,
+  FileJson2Icon,
   FileTextIcon,
   MinusIcon,
   PencilIcon,
@@ -17,6 +19,13 @@ import { DocumentThumbnail } from "@/components/shared/document-thumbnail";
 import { ShellButton } from "@/components/shared/form-shell";
 import { LocalTime } from "@/components/shared/local-time";
 import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { StatusPanel } from "@/components/shared/status-panel";
 import { SaveTemplateDialog } from "@/components/templates/save-template-dialog";
 import {
@@ -255,7 +264,7 @@ export function EnvelopeDetailShell({
     !manualReminderState.canSend;
   const reminderHelperText =
     activeRecord.status === "sent" &&
-    typeof manualReminderState?.nextAvailableAt === "number" ? (
+      typeof manualReminderState?.nextAvailableAt === "number" ? (
       <>
         You can send another reminder after{" "}
         <LocalTime timestamp={manualReminderState.nextAvailableAt} />.
@@ -264,13 +273,13 @@ export function EnvelopeDetailShell({
   const deadlineText = !deadline
     ? null
     : describeEnvelopeDeadline({
-        delivery: record.delivery,
-        expired: isExpired,
-        expiresAt:
-          deadline.expiresAt === null ? null : (
-            <LocalTime timestamp={deadline.expiresAt} />
-          ),
-      }).map((part, index) => <Fragment key={index}>{part}</Fragment>);
+      delivery: record.delivery,
+      expired: isExpired,
+      expiresAt:
+        deadline.expiresAt === null ? null : (
+          <LocalTime timestamp={deadline.expiresAt} />
+        ),
+    }).map((part, index) => <Fragment key={index}>{part}</Fragment>);
   const isEmbedded = record.delivery === "embedded";
   const reminderIntervalDays = isEmbedded
     ? null
@@ -288,8 +297,8 @@ export function EnvelopeDetailShell({
   // has its signed PDF instead.
   const documentUrl =
     activeRecord.status === "sent" ||
-    activeRecord.status === "declined" ||
-    activeRecord.status === "voided"
+      activeRecord.status === "declined" ||
+      activeRecord.status === "voided"
       ? `/api/envelopes/${encodeURIComponent(envelopeId)}/document`
       : null;
   const activeSigner =
@@ -306,6 +315,14 @@ export function EnvelopeDetailShell({
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(
       `/api/envelopes/${encodeURIComponent(envelopeId)}/download?type=${fileType}`,
+    );
+  }
+
+  function handleAuditExport(format: "csv" | "json") {
+    // Same as a download: the route answers with a file, not a page.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign(
+      `/api/envelopes/${encodeURIComponent(envelopeId)}/audit?format=${format}`,
     );
   }
 
@@ -567,7 +584,7 @@ export function EnvelopeDetailShell({
       if (response.ok) {
         window.location.assign(
           payload?.redirectPath ??
-            `/envelopes/${encodeURIComponent(envelopeId)}`,
+          `/envelopes/${encodeURIComponent(envelopeId)}`,
         );
         return;
       }
@@ -624,21 +641,19 @@ export function EnvelopeDetailShell({
             )}
             <div className="min-w-0 space-y-2.5">
               <h1
-                className={`text-[clamp(1.5rem,3vw,1.875rem)] font-extrabold leading-tight tracking-[-0.03em] wrap-break-word ${
-                  activeRecord.status === "voided"
+                className={`text-[clamp(1.5rem,3vw,1.875rem)] font-extrabold leading-tight tracking-[-0.03em] wrap-break-word ${activeRecord.status === "voided"
                     ? "text-(--tertiary)"
                     : "text-(--fg)"
-                }`}
+                  }`}
               >
                 {activeRecord.title}
               </h1>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span
-                  className={`pill ${
-                    isExpired
+                  className={`pill ${isExpired
                       ? "pill-danger"
                       : statusPillClasses[activeRecord.status]
-                  }`}
+                    }`}
                 >
                   {isExpired ? "Expired" : statusLabelMap[activeRecord.status]}
                 </span>
@@ -724,7 +739,7 @@ export function EnvelopeDetailShell({
             ) : null}
 
             {activeRecord.status === "declined" ||
-            activeRecord.status === "voided" ? (
+              activeRecord.status === "voided" ? (
               <ShellButton
                 onClick={() => handleDownload("evidence")}
                 variant="secondary"
@@ -746,18 +761,33 @@ export function EnvelopeDetailShell({
                     Copy to new draft
                   </ShellButton>
                 ) : null}
-                <ShellButton
-                  onClick={() =>
-                    // A file download from an API route, not a page navigation.
-                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                    window.location.assign(
-                      `/api/envelopes/${encodeURIComponent(envelopeId)}/audit`,
-                    )
-                  }
-                  variant="secondary"
-                >
-                  Export audit trail
-                </ShellButton>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      className="min-h-12 gap-2 px-5.5 text-[0.9375rem]"
+                      variant="outline"
+                    >
+                      Export audit trail
+                      <ChevronDownIcon
+                        aria-hidden="true"
+                        className="size-4"
+                        strokeWidth={2.2}
+                      />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-60">
+                    <DropdownMenuItem onSelect={() => handleAuditExport("csv")}>
+                      <FileTextIcon aria-hidden="true" />
+                      Download as CSV
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => handleAuditExport("json")}
+                    >
+                      <FileJson2Icon aria-hidden="true" />
+                      Download as JSON
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             ) : null}
 
@@ -774,10 +804,10 @@ export function EnvelopeDetailShell({
             ) : null}
 
             {canDeleteFinished &&
-            !scheduledDeletion &&
-            (activeRecord.status === "completed" ||
-              activeRecord.status === "declined" ||
-              activeRecord.status === "voided") ? (
+              !scheduledDeletion &&
+              (activeRecord.status === "completed" ||
+                activeRecord.status === "declined" ||
+                activeRecord.status === "voided") ? (
               <ShellButton
                 onClick={() => {
                   setActionError(null);
@@ -824,9 +854,8 @@ export function EnvelopeDetailShell({
 
         {deadlineText ? (
           <div
-            className={`mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${
-              isExpired ? "notice notice-danger" : "well px-5 py-3.5"
-            }`}
+            className={`mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${isExpired ? "notice notice-danger" : "well px-5 py-3.5"
+              }`}
           >
             <p
               className={
@@ -872,9 +901,8 @@ export function EnvelopeDetailShell({
 
         {savedTemplateName ? (
           <div
-            className={`notice notice-success flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${
-              deadlineText || deadline ? "mt-3" : "mt-5"
-            }`}
+            className={`notice notice-success flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between ${deadlineText || deadline ? "mt-3" : "mt-5"
+              }`}
             role="status"
           >
             <p>Saved as the template &ldquo;{savedTemplateName}&rdquo;.</p>
@@ -887,9 +915,8 @@ export function EnvelopeDetailShell({
           </div>
         ) : isOwnEnvelope && activeRecord.signers.length > 0 ? (
           <div
-            className={`well flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between ${
-              deadlineText || deadline ? "mt-3" : "mt-5"
-            }`}
+            className={`well flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between ${deadlineText || deadline ? "mt-3" : "mt-5"
+              }`}
           >
             <p className="text-sm leading-6 text-(--secondary)">
               Send this kind of document often? Keep its fields and signing
@@ -971,10 +998,10 @@ export function EnvelopeDetailShell({
                               strokeWidth={2.6}
                             />
                             {signer.role === "approver" &&
-                            signer.status === "signed"
+                              signer.status === "signed"
                               ? "Approved"
                               : signer.role === "approver" &&
-                                  signer.status === "declined"
+                                signer.status === "declined"
                                 ? "Rejected"
                                 : signerStatusLabelMap[signer.status]}
                           </span>
@@ -993,10 +1020,10 @@ export function EnvelopeDetailShell({
                             </p>
                           ) : null}
                           {isOwnEnvelope &&
-                          activeRecord.status === "sent" &&
-                          !record.part11 &&
-                          (signer.status === "waiting" ||
-                            signer.status === "pending") ? (
+                            activeRecord.status === "sent" &&
+                            !record.part11 &&
+                            (signer.status === "waiting" ||
+                              signer.status === "pending") ? (
                             <button
                               className="btn-quiet inline-flex items-center gap-1.5"
                               onClick={() => {
@@ -1181,8 +1208,8 @@ export function EnvelopeDetailShell({
             ...(isOwnEnvelope
               ? []
               : [
-                  "Its sender is emailed now, with a link to download what they need to keep.",
-                ]),
+                "Its sender is emailed now, with a link to download what they need to keep.",
+              ]),
             "Until then any administrator can cancel. The install's audit log records the request, and the deletion with the document's fingerprints.",
           ]}
           errorMessage={actionError}
@@ -1217,8 +1244,8 @@ export function EnvelopeDetailShell({
             ...(isOwnEnvelope
               ? []
               : [
-                  "If its sender was told it would be deleted, they are told it will not.",
-                ]),
+                "If its sender was told it would be deleted, they are told it will not.",
+              ]),
           ]}
           errorMessage={actionError}
           onCancel={() => setActiveModal(null)}
