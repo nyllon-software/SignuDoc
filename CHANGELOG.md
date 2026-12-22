@@ -29,6 +29,10 @@ release says when it does.
   signer has a Signature field is listed as not ready, with what is missing
   and a Finish setting up button. A migration adds `templates.fields_revision`
   and `templates.pages`.
+- Saving a template set up from a PDF ends on the Templates page, which says
+  it was saved and, to someone on a team, offers Share with my teams, as the
+  box in Save as template does. It is asked only then, so a team never sees
+  a template half made.
 
 ## [0.9.9] - 2026-12-08
 

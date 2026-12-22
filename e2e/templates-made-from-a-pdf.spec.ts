@@ -155,7 +155,16 @@ test("a sender sets up a template from a PDF, without an envelope, and uses it",
     await placeSignatureFor(page, "Consultant", 0.75);
     await keepScreenshot(page, testInfo, "new-template-fields");
     await page.getByRole("button", { name: "Save template" }).click();
-    await expect(page).toHaveURL(/\/templates$/);
+    await expect(page).toHaveURL(
+      new RegExp(`/templates\\?saved=${templateId}$`),
+    );
+    // Saved, and not offered for sharing: this sender is on no team.
+    await expect(page.getByRole("status")).toHaveText(
+      `Saved the template “${TEMPLATE_NAME}”.`,
+    );
+    await expect(
+      page.getByRole("button", { name: "Share with my teams" }),
+    ).toHaveCount(0);
 
     const item = templateItem(page);
 

@@ -421,6 +421,60 @@ test("a sender shares a template with their team, and only that one", async ({
     ).toBeVisible();
   });
 
+  await test.step("a template set up from a PDF is offered for sharing once it is saved", async () => {
+    const name = "Team NDA";
+    const pdfPath = await writeSamplePdf(testInfo.outputPath("team-nda.pdf"));
+
+    await authorPage.goto("/templates/new");
+    await authorPage.getByLabel("Upload PDF").setInputFiles(pdfPath);
+    await authorPage.getByLabel("Template name").fill(name);
+    await authorPage.getByRole("button", { name: "Next ->" }).click();
+    await expect(authorPage).toHaveURL(/\/roles$/);
+    await authorPage.getByRole("button", { name: "Next →" }).click();
+    await expect(authorPage).toHaveURL(/\/prepare$/);
+
+    // Not shared while it is being set up: the team never sees it half made.
+    await teammatePage.goto("/templates");
+    await expect(
+      teammatePage.getByRole("heading", { exact: true, name }),
+    ).toHaveCount(0);
+
+    await authorPage
+      .getByRole("button", { exact: true, name: "Signature" })
+      .click();
+
+    const placementTarget = authorPage.getByLabel("Place Signature on page 1");
+    const box = await placementTarget.boundingBox();
+
+    await placementTarget.click({
+      position: { x: box!.width * 0.3, y: box!.height * 0.6 },
+    });
+    await expect(authorPage.getByRole("status")).toHaveText("Saved");
+    await authorPage.getByRole("button", { name: "Save template" }).click();
+    await expect(authorPage).toHaveURL(/\/templates\?saved=/);
+
+    const saved = authorPage.getByRole("status");
+
+    await expect(saved).toContainText(
+      `Saved the template “${name}”. Share it with your teams so they can use it too?`,
+    );
+    await keepScreenshot(authorPage, testInfo, "templates-saved-from-pdf");
+    await saved.getByRole("button", { name: "Share with my teams" }).click();
+    await expect(saved).toHaveText(
+      `Saved the template “${name}”. It is shared with your teams.`,
+    );
+    await expect(
+      templateItem(authorPage, name).getByText("Shared with your teams"),
+    ).toBeVisible();
+
+    await teammatePage.goto("/templates");
+    await expect(
+      templateItem(teammatePage, name).getByRole("link", {
+        name: "Use template",
+      }),
+    ).toBeVisible();
+  });
+
   await authorPage.context().close();
   await teammatePage.context().close();
 });

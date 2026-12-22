@@ -5,7 +5,15 @@ import { getDb } from "@/lib/db/connection";
 import { listTeamsForUser } from "@/lib/teams";
 import { listTemplatesForUser } from "@/lib/templates";
 
-export default async function TemplatesPage() {
+type TemplatesPageProps = {
+  // ?saved=<id> after a template set up from a PDF is saved.
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function TemplatesPage({
+  searchParams,
+}: TemplatesPageProps) {
+  const { saved } = await searchParams;
   let templates: Awaited<ReturnType<typeof listTemplatesForUser>> = [];
   let canShare = false;
   let isAdmin = false;
@@ -36,6 +44,7 @@ export default async function TemplatesPage() {
       canShare={canShare}
       initialState={initialState}
       isAdmin={isAdmin}
+      savedTemplateId={typeof saved === "string" ? saved : undefined}
       templates={templates}
     />
   );

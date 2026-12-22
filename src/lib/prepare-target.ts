@@ -41,7 +41,9 @@ export function templatePrepareTarget(templateId: string): PrepareTarget {
     backLinkLabel: "Back to signers",
     cacheKey: templatePdfCacheKey(templateId),
     fieldsUrl: `/api/templates/${id}/fields`,
-    nextHref: "/templates",
+    // The list, told which template was just saved, so it can offer to
+    // share it with the owner's teams.
+    nextHref: `/templates?saved=${id}`,
     nextLabel: "Save template",
     stepLabel: "Step 3 of 3",
   };

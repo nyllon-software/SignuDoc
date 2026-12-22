@@ -951,7 +951,6 @@ function PrepareLiveShellContent({
 
     try {
       const currentSignature = serializeFieldRequest(fields);
-      let redirectPath = target.nextHref;
 
       // Also when the fields match the saved list but a save is still on
       // its way: it may carry an edit the sender has since undone, so the
@@ -970,11 +969,12 @@ function PrepareLiveShellContent({
         if (!saveResult.ok) {
           return;
         }
-
-        redirectPath = saveResult.redirectPath ?? redirectPath;
       }
 
-      window.location.assign(redirectPath);
+      // Where Next leads is the target's to say. A draft's fields route
+      // names the same page; a template's says only "/templates", while
+      // the target also says which template was just saved.
+      window.location.assign(target.nextHref);
     } finally {
       setIsContinuing(false);
     }

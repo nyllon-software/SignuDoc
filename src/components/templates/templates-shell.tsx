@@ -22,6 +22,8 @@ type TemplatesShellProps = {
   initialState?: "error";
   /** Administrators may delete a template someone else shared. */
   isAdmin?: boolean;
+  /** A template the viewer has just set up, to say so and offer sharing. */
+  savedTemplateId?: string;
   templates?: readonly TemplateListItem[];
 };
 
@@ -38,6 +40,7 @@ export function TemplatesShell({
   canShare = false,
   initialState,
   isAdmin = false,
+  savedTemplateId,
   templates = [],
 }: TemplatesShellProps) {
   const router = useRouter();
@@ -48,6 +51,10 @@ export function TemplatesShell({
   } | null>(null);
   const ownTemplates = templates.filter((template) => !template.owner);
   const teamTemplates = templates.filter((template) => template.owner);
+  // Only one of the viewer's own: the id comes from the address.
+  const savedTemplate = savedTemplateId
+    ? ownTemplates.find((template) => template.id === savedTemplateId)
+    : undefined;
 
   async function handleToggleSharing(template: TemplateListItem) {
     if (sharingId) {
@@ -257,6 +264,37 @@ export function TemplatesShell({
         description={pageDescription}
         title="Templates"
       />
+
+      {savedTemplate ? (
+        // Just set up from a PDF. Sharing is asked now, once it is done,
+        // so the team never sees it half made.
+        <div
+          className="notice notice-success flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          role="status"
+        >
+          <p>
+            Saved the template &ldquo;{savedTemplate.name}&rdquo;.
+            {savedTemplate.sharedWithTeams
+              ? " It is shared with your teams."
+              : canShare && !savedTemplate.notReady
+                ? " Share it with your teams so they can use it too?"
+                : ""}
+          </p>
+          {canShare &&
+          !savedTemplate.sharedWithTeams &&
+          !savedTemplate.notReady ? (
+            <ShellButton
+              className="min-h-11 shrink-0"
+              disabled={sharingId !== null}
+              loading={sharingId === savedTemplate.id}
+              onClick={() => void handleToggleSharing(savedTemplate)}
+              variant="secondary"
+            >
+              Share with my teams
+            </ShellButton>
+          ) : null}
+        </div>
+      ) : null}
 
       {templates.length === 0 ? (
         <section
