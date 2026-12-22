@@ -7,7 +7,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
 } from "@/components/layout/nav-items";
-import { ShellButton } from "@/components/shared/form-shell";
+import { FieldShell, ShellButton } from "@/components/shared/form-shell";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusPanel } from "@/components/shared/status-panel";
 import { StepIndicator } from "@/components/shared/step-indicator";
@@ -17,12 +17,19 @@ import {
 } from "@/lib/schemas/template";
 import { moveListedSigner, removeListedSigner } from "@/lib/signing-steps";
 import type { TemplateRolesData } from "@/lib/template-editing";
+import {
+  TEMPLATE_NAME_MAX_LENGTH,
+  validateTemplateName,
+} from "@/lib/upload-validation";
 
 // The second step of setting up a template from a PDF: who signs, by role
 // ("Client", "Landlord") rather than by name, and in what order. The
-// person in each role is named each time the template is used.
+// person in each role is named each time the template is used. It is also
+// the first step of editing a template already saved, where the template's
+// name can change too.
 
 const templateSteps = ["Upload", "Signers", "Place fields"];
+const editSteps = ["Signers", "Place fields"];
 const genericSubmitError = "Something went wrong. Please try again.";
 
 type ShellRole = {
@@ -37,6 +44,8 @@ type ShellRole = {
 };
 
 type TemplateRolesShellProps = {
+  /** Editing a template already saved, rather than one just uploaded. */
+  editing?: boolean;
   initialState?: "error";
   maxSigners: number;
   part11Mode: boolean;
@@ -109,6 +118,7 @@ function describeNameError(
 }
 
 export function TemplateRolesShell({
+  editing = false,
   initialState,
   maxSigners,
   part11Mode,
@@ -117,6 +127,7 @@ export function TemplateRolesShell({
   const [roles, setRoles] = useState<ShellRole[]>(() =>
     template ? buildInitialRoles(template) : [],
   );
+  const [templateName, setTemplateName] = useState(template?.name ?? "");
   const [showAllErrors, setShowAllErrors] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -126,10 +137,15 @@ export function TemplateRolesShell({
     return (
       <div className="space-y-5">
         <PageHeader
-          description="Step 2 of 3 - Add signers"
-          title="New template"
+          description={
+            editing ? "Step 1 of 2 - Signers" : "Step 2 of 3 - Add signers"
+          }
+          title={editing ? "Edit template" : "New template"}
         />
-        <StepIndicator current={2} steps={templateSteps} />
+        <StepIndicator
+          current={editing ? 1 : 2}
+          steps={editing ? editSteps : templateSteps}
+        />
         <StatusPanel
           action={{ href: "/templates", label: "Back to templates" }}
           description="We couldn't load this template's signers. Try again in a moment."
@@ -148,9 +164,11 @@ export function TemplateRolesShell({
   const hasSharedStep = new Set(steps).size < steps.length;
   const errors = roles.map((role) => describeNameError(role, roles));
   const canAddRole = roles.length < maxSigners;
+  const nameError = editing ? validateTemplateName(templateName) : null;
   const canContinue =
     !isSubmitting &&
     roles.length > 0 &&
+    nameError === null &&
     errors.every((error) => error === undefined);
 
   function update(localId: string, patch: Partial<ShellRole>) {
@@ -226,6 +244,7 @@ export function TemplateRolesShell({
       const response = await fetch(`/api/templates/${templateId}/roles`, {
         body: JSON.stringify({
           expectedRevision: templateRevision,
+          ...(editing ? { name: templateName.trim() } : {}),
           roles: roles.map((role, index) => ({
             id: role.id,
             // Part 11 mode has no approvers, as on an envelope.
@@ -248,10 +267,11 @@ export function TemplateRolesShell({
         return;
       }
 
+      const prepareHref =
+        payload?.redirectPath ?? `/templates/${templateId}/prepare`;
+
       // A full load, so the field editor reads the roles just saved.
-      window.location.assign(
-        payload?.redirectPath ?? `/templates/${templateId}/prepare`,
-      );
+      window.location.assign(editing ? `${prepareHref}?edit=1` : prepareHref);
     } catch {
       setSubmissionError(genericSubmitError);
       setIsSubmitting(false);
@@ -261,11 +281,20 @@ export function TemplateRolesShell({
   return (
     <div className="space-y-5">
       <PageHeader
-        description="Step 2 of 3 - Add signers"
-        title={`New template: ${template.name}`}
+        description={
+          editing ? "Step 1 of 2 - Signers" : "Step 2 of 3 - Add signers"
+        }
+        title={
+          editing
+            ? `Edit template: ${template.name}`
+            : `New template: ${template.name}`
+        }
       />
 
-      <StepIndicator current={2} steps={templateSteps} />
+      <StepIndicator
+        current={editing ? 1 : 2}
+        steps={editing ? editSteps : templateSteps}
+      />
 
       <section
         className="panel p-5 sm:p-8"
@@ -273,6 +302,32 @@ export function TemplateRolesShell({
         data-animate-delay="2"
       >
         <div className="space-y-5">
+          {editing ? (
+            <div className="space-y-4">
+              <div className="notice notice-accent">
+                <p>
+                  Documents already made from this template stay as they are.
+                  {template.sharedWithTeams
+                    ? " It is shared with your teams, so they get your changes the next time they use it."
+                    : ""}
+                </p>
+              </div>
+              <FieldShell
+                disabled={isSubmitting}
+                error={showAllErrors && nameError ? nameError : undefined}
+                label="Template name"
+                maxLength={TEMPLATE_NAME_MAX_LENGTH}
+                name="template-name"
+                onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                  setSubmissionError(null);
+                  setTemplateName(event.target.value);
+                }}
+                readOnly={false}
+                value={templateName}
+              />
+            </div>
+          ) : null}
+
           <div className="space-y-1">
             <h2 className="text-lg font-extrabold text-(--fg)">
               Who signs, in this order
@@ -465,7 +520,8 @@ export function TemplateRolesShell({
 
           <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             {/* The template is already saved and listed, so Back goes to
-                the list, where it can be finished later or deleted. */}
+                the list, where it can be finished later or deleted. When
+                editing, nothing on this page is saved until Next. */}
             <ShellButton href="/templates" variant="secondary">
               ← Back
             </ShellButton>

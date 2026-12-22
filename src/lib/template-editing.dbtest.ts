@@ -612,3 +612,120 @@ test("roles saved from a page that has fallen behind are refused, so newer work 
     database,
   );
 });
+
+test("a finished template is edited: renamed, its roles and fields changed, and drafts made before stay as they were", async () => {
+  const userId = await createUser();
+  const template = await upload(userId);
+  const { roles } = await replaceTemplateRoles(
+    userId,
+    template.id,
+    { roles: [{ name: "Client" }] },
+    database,
+  );
+
+  await replaceTemplateFields(
+    userId,
+    template.id,
+    { fields: [field(roles[0]!.id, "signature", 0.1)] },
+    database,
+  );
+
+  const before = await createDraftFromTemplate(
+    userId,
+    template.id,
+    {
+      signers: [{ email: "casey@example.test", name: "Casey Client" }],
+      title: "Made before the edit",
+    },
+    { database, storageService },
+  );
+
+  // Opened for editing: its name, roles and sharing, at its revision.
+  const opened = await getTemplateRolesDataForUser(
+    userId,
+    template.id,
+    database,
+  );
+
+  assert.equal(opened?.name, "Consulting agreement");
+  assert.equal(opened?.sharedWithTeams, false);
+
+  // A name it cannot have is refused, and nothing changes.
+  await assert.rejects(
+    replaceTemplateRoles(
+      userId,
+      template.id,
+      {
+        expectedRevision: opened!.fieldsRevision,
+        name: "   ",
+        roles: [{ id: roles[0]!.id, name: "Client" }],
+      },
+      database,
+    ),
+    ZodError,
+  );
+
+  const edited = await replaceTemplateRoles(
+    userId,
+    template.id,
+    {
+      expectedRevision: opened!.fieldsRevision,
+      name: "  Consulting agreement 2027 ",
+      roles: [{ id: roles[0]!.id, name: "Customer" }, { name: "Consultant" }],
+    },
+    database,
+  );
+
+  await replaceTemplateFields(
+    userId,
+    template.id,
+    {
+      fields: [
+        field(roles[0]!.id, "signature", 0.1),
+        field(edited.roles[1]!.id, "signature", 0.2),
+      ],
+    },
+    database,
+  );
+
+  const [listed] = await listTemplatesForUser(userId, database);
+
+  assert.equal(listed?.name, "Consulting agreement 2027");
+  assert.deepEqual(listed?.roleNames, ["Customer", "Consultant"]);
+  assert.equal(listed?.notReady, null);
+
+  // Saved without a name, as setting one up does, it keeps the new one.
+  const reopened = await getTemplateRolesDataForUser(
+    userId,
+    template.id,
+    database,
+  );
+
+  await replaceTemplateRoles(
+    userId,
+    template.id,
+    {
+      expectedRevision: reopened!.fieldsRevision,
+      roles: reopened!.roles.map(({ id, kind, name, step }) => ({
+        id,
+        kind,
+        name,
+        step,
+      })),
+    },
+    database,
+  );
+  assert.equal(
+    (await getTemplateRolesDataForUser(userId, template.id, database))?.name,
+    "Consulting agreement 2027",
+  );
+
+  // The draft made before the edit keeps its one signer and field.
+  const draft = await getPrepareEnvelopeDataForUser(userId, before.envelopeId, {
+    database,
+  });
+
+  assert.equal(draft?.title, "Made before the edit");
+  assert.equal(draft?.signers.length, 1);
+  assert.equal(draft?.fields.length, 1);
+});

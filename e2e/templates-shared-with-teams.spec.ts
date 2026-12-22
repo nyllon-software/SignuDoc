@@ -220,7 +220,12 @@ test("a sender shares a template with their team, and only that one", async ({
     await expect(privateItem.getByText("Shared with your teams")).toHaveCount(
       0,
     );
-    // Their own, so they may delete either and change the sharing.
+    // Their own, so they may delete or edit either and change the sharing.
+    await expect(
+      shared.getByRole("link", {
+        name: `Edit the template ${SHARED_TEMPLATE}`,
+      }),
+    ).toBeVisible();
     await expect(
       shared.getByRole("button", {
         name: `Stop sharing the template ${SHARED_TEMPLATE}`,
@@ -268,7 +273,8 @@ test("a sender shares a template with their team, and only that one", async ({
     await expect(
       teammatePage.getByRole("heading", { name: PRIVATE_TEMPLATE }),
     ).toHaveCount(0);
-    // Someone else's: no Delete, no sharing switch.
+    // Someone else's: no Delete, no sharing switch, no Edit.
+    await expect(shared.getByRole("link", { name: /^Edit/ })).toHaveCount(0);
     await expect(shared.getByRole("button", { name: /Delete/ })).toHaveCount(0);
     await expect(
       shared.getByRole("button", { name: /sharing|Share/ }),
@@ -331,6 +337,8 @@ test("a sender shares a template with their team, and only that one", async ({
         name: `Delete the template ${SHARED_TEMPLATE}`,
       }),
     ).toBeVisible();
+    // Deleting it is all an administrator may do: it is not theirs to edit.
+    await expect(shared.getByRole("link", { name: /^Edit/ })).toHaveCount(0);
     await expect(
       adminPage.getByRole("heading", { name: PRIVATE_TEMPLATE }),
     ).toHaveCount(0);

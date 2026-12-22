@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -167,6 +168,16 @@ export function TemplatesShell({
                   ? "Stop sharing"
                   : "Share with my teams"}
             </button>
+          ) : null}
+          {isOwn && !template.notReady ? (
+            // Its owner may change it. Unfinished ones are finished instead.
+            <Link
+              aria-label={`Edit the template ${template.name}`}
+              className="btn-quiet min-h-11 px-4"
+              href={`/templates/${template.id}/roles?edit=1`}
+            >
+              Edit
+            </Link>
           ) : null}
           {template.setUpHref ? (
             // Not ready to send, so the way on is to finish it.

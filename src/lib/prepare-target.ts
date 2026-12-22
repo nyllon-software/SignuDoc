@@ -33,16 +33,25 @@ export function envelopePrepareTarget(envelopeId: string): PrepareTarget {
   };
 }
 
-export function templatePrepareTarget(templateId: string): PrepareTarget {
+/**
+ * A template's fields: the last step of setting one up from a PDF, or of
+ * editing one already saved, which starts at its signers.
+ */
+export function templatePrepareTarget(
+  templateId: string,
+  { editing = false }: { editing?: boolean } = {},
+): PrepareTarget {
   const id = encodeURIComponent(templateId);
 
   return {
-    backHref: `/templates/${id}/roles`,
+    backHref: editing
+      ? `/templates/${id}/roles?edit=1`
+      : `/templates/${id}/roles`,
     backLinkLabel: "Back to signers",
     cacheKey: templatePdfCacheKey(templateId),
     fieldsUrl: `/api/templates/${id}/fields`,
     nextHref: "/templates",
     nextLabel: "Save template",
-    stepLabel: "Step 3 of 3",
+    stepLabel: editing ? "Step 2 of 2" : "Step 3 of 3",
   };
 }

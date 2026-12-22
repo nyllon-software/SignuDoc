@@ -29,6 +29,11 @@ release says when it does.
   signer has a Signature field is listed as not ready, with what is missing
   and a Finish setting up button. A migration adds `templates.fields_revision`
   and `templates.pages`.
+- A template can be edited. Under Templates, Edit takes its owner through
+  the same steps: its name and who signs, then its fields. Drafts and
+  envelopes already made from it stay as they are; a shared template's
+  teammates get the change the next time they use it. Only the owner edits
+  a template.
 
 ## [0.9.9] - 2026-12-08
 

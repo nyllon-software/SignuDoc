@@ -190,4 +190,57 @@ test("a sender sets up a template from a PDF, without an envelope, and uses it",
     await expect(page.getByText("Cody Consultant")).toBeVisible();
     await expect(page.getByText("(1 field)")).toHaveCount(2);
   });
+
+  await test.step("its owner edits it: a new name, a role renamed, one more field", async () => {
+    const renamed = "Consulting agreement 2027";
+
+    await page.goto("/templates");
+    await templateItem(page)
+      .getByRole("link", { name: `Edit the template ${TEMPLATE_NAME}` })
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(`/templates/${templateId}/roles\\?edit=1$`),
+    );
+    await expect(
+      page.getByRole("heading", { name: `Edit template: ${TEMPLATE_NAME}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Documents already made from this template stay"),
+    ).toBeVisible();
+    await expect(page.getByLabel("Signer 2 role name")).toHaveValue(
+      "Consultant",
+    );
+
+    // A template needs a name.
+    await page.getByLabel("Template name").fill(" ");
+    await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page.getByText("Give the template a name.")).toBeVisible();
+    await expect(page).toHaveURL(/\/roles\?edit=1$/);
+
+    await page.getByLabel("Template name").fill(renamed);
+    await page.getByLabel("Signer 1 role name").fill("Customer");
+    await keepScreenshot(page, testInfo, "edit-template-roles");
+    await page.getByRole("button", { name: "Next →" }).click();
+    await expect(page).toHaveURL(/\/prepare\?edit=1$/);
+    await expect(page.getByText("Step 2 of 2")).toBeVisible();
+
+    // The customer's field is still in place; one more is added.
+    await expect(
+      page.getByRole("button", { name: /Customer 1 field placed/ }),
+    ).toBeVisible();
+    await placeSignatureFor(page, "Customer", 0.45);
+    await page.getByRole("button", { name: "Save template" }).click();
+    await expect(page).toHaveURL(/\/templates$/);
+
+    const item = page.getByRole("listitem").filter({
+      has: page.getByRole("heading", { exact: true, name: renamed }),
+    });
+
+    await expect(item).toContainText("2 pages · 3 fields");
+    await expect(item.getByText("1. Customer")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { exact: true, name: TEMPLATE_NAME }),
+    ).toHaveCount(0);
+    await keepScreenshot(page, testInfo, "edit-template-list");
+  });
 });

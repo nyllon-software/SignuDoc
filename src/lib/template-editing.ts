@@ -45,6 +45,11 @@ import {
   type TemplatePage,
 } from "./templates.ts";
 import { MAX_SIGNERS_CEILING, recipientRoles } from "./types/domain.ts";
+import {
+  TEMPLATE_NAME_MAX_LENGTH,
+  TEMPLATE_NAME_REQUIRED_MESSAGE,
+  TEMPLATE_NAME_TOO_LONG_MESSAGE,
+} from "./upload-validation.ts";
 
 // A template set up straight from a PDF, the way a draft is: the PDF is
 // uploaded, the roles are named, and the fields are placed, each step
@@ -81,6 +86,8 @@ export type TemplateRolesData = {
   id: string;
   name: string;
   roles: TemplateRole[];
+  /** Shared with the owner's teams, so a change reaches them too. */
+  sharedWithTeams: boolean;
 };
 
 type EditableTemplateRow = {
@@ -91,6 +98,7 @@ type EditableTemplateRow = {
   pageCount: number;
   pages: unknown;
   roles: unknown;
+  sharedWithTeams: boolean;
   sourcePdfFilename: string;
   sourcePdfKey: string;
 };
@@ -103,6 +111,7 @@ const EDITABLE_TEMPLATE_COLUMNS = `
   roles,
   fields,
   fields_revision AS "fieldsRevision",
+  shared_with_teams AS "sharedWithTeams",
   source_pdf_key AS "sourcePdfKey",
   source_pdf_filename AS "sourcePdfFilename"
 `;
@@ -260,6 +269,7 @@ export async function getTemplateRolesDataForUser(
     id: row.id,
     name: row.name,
     roles: parseRoles(row.roles),
+    sharedWithTeams: row.sharedWithTeams,
   };
 }
 
@@ -311,6 +321,16 @@ const replaceTemplateRolesSchema = z.object({
    * placed, after it was opened. Left out, the save always goes through.
    */
   expectedRevision: z.number().int().min(0).optional(),
+  /**
+   * A new name for the template, when it is being edited. Left out, it
+   * keeps the name it has.
+   */
+  name: z
+    .string({ error: TEMPLATE_NAME_REQUIRED_MESSAGE })
+    .trim()
+    .min(1, TEMPLATE_NAME_REQUIRED_MESSAGE)
+    .max(TEMPLATE_NAME_MAX_LENGTH, TEMPLATE_NAME_TOO_LONG_MESSAGE)
+    .optional(),
   roles: z
     .array(
       z.object({
@@ -336,7 +356,7 @@ export type ReplaceTemplateRolesResult = {
  * Names the template's roles and sets their signing order. A role that is
  * kept keeps its fields. The fields of a role that is removed, or that now
  * approves instead of signing, are removed with it, as an approver has no
- * fields.
+ * fields. When the template is being edited, its name can change too.
  */
 export async function replaceTemplateRoles(
   userId: string,
@@ -416,6 +436,7 @@ export async function replaceTemplateRoles(
         UPDATE templates
         SET roles = $1::jsonb,
             fields = $2::jsonb,
+            name = COALESCE($6, name),
             fields_revision = fields_revision + 1,
             updated_at = $3
         WHERE id = $4 AND user_id = $5
@@ -426,6 +447,7 @@ export async function replaceTemplateRoles(
         Math.floor(Date.now() / 1000),
         templateId,
         userId,
+        parsedInput.name ?? null,
       ],
     );
 

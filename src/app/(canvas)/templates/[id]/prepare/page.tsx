@@ -13,14 +13,19 @@ type PrepareTemplatePageProps = {
   params: Promise<{
     id: string;
   }>;
+  // ?edit=1 when an owner edits a template already saved.
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-// The last step of setting up a template from a PDF: the same field editor
-// as for a draft, with the template's roles in place of people.
+// The last step of setting up a template from a PDF, or of editing one: the
+// same field editor as for a draft, with the template's roles in place of
+// people.
 export default async function PrepareTemplatePage({
   params,
+  searchParams,
 }: PrepareTemplatePageProps) {
   const { id } = await params;
+  const editing = (await searchParams).edit === "1";
   let record: PrepareEditorRecord | null = null;
   let initialState: "error" | undefined;
   let found = true;
@@ -65,7 +70,7 @@ export default async function PrepareTemplatePage({
       initialState={initialState}
       key={id}
       record={record ?? undefined}
-      target={templatePrepareTarget(id)}
+      target={templatePrepareTarget(id, { editing })}
     />
   );
 }

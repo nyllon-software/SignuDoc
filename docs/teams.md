@@ -28,6 +28,7 @@ Making, renaming and deleting a team, and adding and removing people, are record
 | Copy to a new draft, save as a template                                              | yes        | no                                | no               | no          |
 | See and use a template the sender shared with their teams                            | yes        | yes                               | yes              | no          |
 | Share a template with their teams, or stop sharing it                                | yes        | no                                | no               | no          |
+| Edit a shared template                                                               | yes        | no                                | no               | no          |
 | Delete a shared template                                                             | yes        | no                                | yes              | no          |
 | Schedule a finished envelope for deletion (14 days), or cancel that                  | if admin   | no                                | yes              | no          |
 
@@ -37,7 +38,7 @@ Envelope pages and downloads that are not someone's to see answer "not found", t
 
 ## Shared templates
 
-A template is the private property of whoever saved it until they share it. Under **Templates**, its owner chooses **Share with my teams** (or ticks the same box when saving it), and everyone on any of their teams then finds it under **From my teams**, with who saved it. They can use it, or send it to many, as if it were their own: the draft it makes is theirs, and so is everything that follows. Only the owner can stop sharing it, which leaves the drafts already made from it alone. An administrator sees every shared template, whether or not they are on a team with its owner, and may delete one; private templates stay out of their sight, like drafts.
+A template is the private property of whoever saved it until they share it. Under **Templates**, its owner chooses **Share with my teams** (or ticks the same box when saving it), and everyone on any of their teams then finds it under **From my teams**, with who saved it. They can use it, or send it to many, as if it were their own: the draft it makes is theirs, and so is everything that follows. Only the owner can stop sharing it, which leaves the drafts already made from it alone, and only the owner can edit it: a change reaches the team the next time they use it, and leaves what they already made from it as it was. An administrator sees every shared template, whether or not they are on a team with its owner, and may delete one; private templates stay out of their sight, like drafts.
 
 Someone removed from a team, or a team that is deleted, stops sharing at once. When the owner's account is closed, on an install that keeps its records, their shared templates move to the administrator who receives their finished envelopes, so the team does not lose the documents it works from; their private templates go with the account. A template that moves is shared with that administrator's teams from then on.
 

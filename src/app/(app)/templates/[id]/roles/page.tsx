@@ -11,12 +11,17 @@ type TemplateRolesPageProps = {
   params: Promise<{
     id: string;
   }>;
+  // ?edit=1 when an owner edits a template already saved, rather than
+  // setting up one just uploaded.
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export default async function TemplateRolesPage({
   params,
+  searchParams,
 }: TemplateRolesPageProps) {
   const { id } = await params;
+  const editing = (await searchParams).edit === "1";
   let template: Awaited<ReturnType<typeof getTemplateRolesDataForUser>> = null;
   let part11Mode = false;
   let initialState: "error" | undefined;
@@ -39,6 +44,7 @@ export default async function TemplateRolesPage({
 
   return (
     <TemplateRolesShell
+      editing={editing}
       initialState={initialState}
       key={id}
       maxSigners={getMaxSignersPerEnvelope()}
