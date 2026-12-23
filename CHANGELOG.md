@@ -8,6 +8,14 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- A "Signing report" page shows how many of the envelopes sent in a period
+  were completed, declined, voided or expired, and the median and
+  80th-percentile time to complete them. It has the dashboard's Mine, My team
+  and Everyone's, for the same people. Envelopes that are still out are shown
+  apart and are not part of the completion rate. No migration.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small
