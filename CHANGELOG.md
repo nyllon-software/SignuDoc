@@ -59,6 +59,14 @@ This release adds two non-breaking migrations:
 On Vercel the production build applies the migrations. On other hosts, run
 `npm run db:migrate` as on every deploy. There are no new settings.
 
+### Changed
+
+- A signer's drawn or uploaded signature is kept for the account that
+  confirmed their address, and offered on that address's next signing link,
+  with no checkbox and no need to be signed in to SignuDoc in that browser.
+- The signature upload tab has one full-width "Choose file" button in place
+  of the browser's file input.
+
 ## [0.9.9] - 2026-12-08
 
 Thai works from end to end, senders can group checkboxes with a rule, signers
