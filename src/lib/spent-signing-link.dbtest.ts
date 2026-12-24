@@ -11,10 +11,7 @@ import type pg from "pg";
 import { afterStatement, openTestDatabase } from "./db/test-database.ts";
 import { ELECTRONIC_RECORDS_DISCLOSURE_VERSION } from "./electronic-records-disclosure.ts";
 import { sendDraftEnvelope, voidSentEnvelope } from "./envelopes.ts";
-import {
-  type SignedInAccount,
-  readSignature,
-} from "./saved-signature.ts";
+import { type SignedInAccount, readSignature } from "./saved-signature.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import {
   createStorageService,
@@ -170,7 +167,10 @@ async function createSentEnvelope({ withSecondSigner = false } = {}) {
 
   await recordSignerConsent(
     link.token,
-    { disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION },
+    {
+      language: "en",
+      disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION,
+    },
     { database },
   );
 

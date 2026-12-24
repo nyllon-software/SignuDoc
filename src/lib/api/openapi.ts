@@ -3,6 +3,7 @@
 // path here has a route file, so the two cannot drift apart. Lists of
 // allowed values come from the app's own, so they cannot drift either.
 
+import { SIGNER_LANGUAGES } from "../i18n.ts";
 import { MAX_CHECKBOX_GROUP_BOXES, selectionRules } from "../field-choices.ts";
 import { getMaxSignersPerEnvelope } from "../signer-limit.ts";
 import { dateFormats } from "../signing-date.ts";
@@ -136,6 +137,12 @@ export function buildOpenApiDocument(
             signers: {
               items: {
                 properties: {
+                  language: {
+                    type: "string",
+                    enum: [...SIGNER_LANGUAGES],
+                    description:
+                      "Optional signer language. Inherits the install default when omitted; fixed when sent.",
+                  },
                   accessCode: { maxLength: 64, minLength: 4, type: "string" },
                   email: { format: "email", type: "string" },
                   name: personNameSchema,
@@ -317,6 +324,12 @@ export function buildOpenApiDocument(
         },
         SendOptions: {
           properties: {
+            language: {
+              type: "string",
+              enum: [...SIGNER_LANGUAGES],
+              description:
+                "Certificate frame language; defaults to the install language at sending.",
+            },
             delivery: {
               default: "email",
               description:
@@ -348,6 +361,12 @@ export function buildOpenApiDocument(
         },
         Signer: {
           properties: {
+            language: {
+              type: ["string", "null"],
+              enum: [...SIGNER_LANGUAGES, null],
+              description:
+                "Fixed language after sending; null in a draft inherits the install default.",
+            },
             declineReason: { type: ["string", "null"] },
             declinedAt: isoTime,
             email: { type: "string" },

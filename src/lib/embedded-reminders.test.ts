@@ -368,6 +368,11 @@ async function createFakeDb(initial: {
       return queryResult([], 0);
     }
 
+    // Sending freezes each signer's language (signer language, #259).
+    if (sql.startsWith("UPDATE signers SET language = ")) {
+      return queryResult([], 1);
+    }
+
     throw new Error(`Unexpected SQL in embedded-reminders.test.ts: ${sql}`);
   }
 

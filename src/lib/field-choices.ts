@@ -2,6 +2,7 @@
 // number: dropdowns, radio buttons, groups of checkboxes and number fields. Shared by the field
 // editor, the signing page and the server, so all three agree.
 
+import { t, type SignerLocale } from "./i18n.ts";
 import {
   splitIntoWholeCharacters,
   toWellFormedText,
@@ -206,26 +207,23 @@ export function selectionRuleNeedsAnswer(rule: SelectionRule): boolean {
   return rule !== "at_most";
 }
 
-function boxes(count: number): string {
-  return count === 1 ? "1 box" : `${String(count)} boxes`;
-}
-
 /** The rule of a checkbox group, as an instruction to the signer. */
 export function describeSelectionRule(
   rule: SelectionRule,
   count: number | null | undefined,
+  locale: SignerLocale = "en",
 ): string {
   const wanted = count ?? 1;
 
   switch (rule) {
     case "at_least":
-      return `Tick at least ${boxes(wanted)}`;
+      return t(locale, "selection.atLeast", { count: wanted });
     case "at_most":
-      return `Tick at most ${boxes(wanted)}`;
+      return t(locale, "selection.atMost", { count: wanted });
     case "exactly":
-      return `Tick exactly ${boxes(wanted)}`;
+      return t(locale, "selection.exactly", { count: wanted });
     case "all":
-      return "Tick every box";
+      return t(locale, "selection.all");
   }
 }
 
@@ -507,6 +505,13 @@ export function judgeCheckboxGroups<Field extends ChoiceField>(
 /** What a signer is told about a checkbox group they have not answered right. */
 export function describeCheckboxGroupProblem(
   problem: CheckboxGroupProblem,
+  locale: SignerLocale = "en",
 ): string {
-  return `${describeSelectionRule(problem.selectionRule, problem.selectionCount)} in each checkbox group.`;
+  return t(locale, "selection.problem", {
+    rule: describeSelectionRule(
+      problem.selectionRule,
+      problem.selectionCount,
+      locale,
+    ),
+  });
 }

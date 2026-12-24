@@ -522,7 +522,8 @@ function createDraftDb() {
         signer.signatureMeaning = (values[10] as string | null) ?? null;
       }
       signer.signingStep = Number(values[11]);
-      signer.role = values[12] as MockSigner["role"];
+      // $13/$14 set the signer's language; the role is $15.
+      signer.role = values[14] as MockSigner["role"];
 
       return queryResult([], 1);
     }

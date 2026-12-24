@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SIGNER_LANGUAGES } from "../i18n.ts";
 import { selectionRules } from "../field-choices.ts";
 import { signatureMeanings } from "../types/domain.ts";
 import { envelopePageSchema } from "./envelope.ts";
@@ -60,6 +61,7 @@ export const signingVisibleFieldSchema = signingFieldBaseSchema.extend({
 });
 
 export const signingDisclosureSchema = z.object({
+  language: z.enum(SIGNER_LANGUAGES).optional(),
   /**
    * The install asks for the agreement in the Finish dialog instead of
    * before the document opens. The page still asks first for approvers,
@@ -88,6 +90,11 @@ export const signingPayloadSchema = z.object({
   documentUrl: z.string().trim().min(1),
   envelopeId: idSchema,
   envelopeTitle: envelopeTitleSchema,
+  /**
+   * The organization's signer language, so anything that renders this
+   * payload knows which dictionary to use. See i18n.ts.
+   */
+  locale: z.enum(SIGNER_LANGUAGES).optional(),
   pageCount: z.number().int().positive(),
   pages: z.array(envelopePageSchema),
   /**
@@ -178,6 +185,7 @@ export const signingFieldFitRequestSchema = z.object({
 });
 
 export const signerConsentRequestSchema = z.object({
+  language: z.enum(SIGNER_LANGUAGES),
   disclosureVersion: z.string().trim().min(1).max(40),
 });
 
