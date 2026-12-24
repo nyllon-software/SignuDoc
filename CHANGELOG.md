@@ -8,6 +8,29 @@ release says when it does.
 
 ## [Unreleased]
 
+### Self-hosting options
+
+- SignuDoc can run on Google Cloud: Cloud Run for the app, a private Cloud
+  Storage bucket for documents, Secret Manager, and Cloud Scheduler for the
+  daily jobs, with Neon staying the database. docs/deploy-on-google-cloud.md
+  lists every command, and `deploy/gcp/cloudbuild.yaml` builds the image
+  from the new `Dockerfile`, runs the migrations as a Cloud Run job and
+  deploys. Vercel builds are unchanged: the standalone output the image
+  needs is only on with `NEXT_OUTPUT=standalone`.
+- Documents can be kept in Cloud Storage: setting `GCS_BUCKET` chooses it,
+  or `STORAGE_DRIVER=gcs`. The app signs in with the machine's Google
+  credentials, and nothing in the bucket has a public address.
+- The daily backup can go to a second Cloud Storage bucket, set with
+  `BACKUP_GCS_BUCKET`, and `npm run restore-backup` restores from it. See
+  docs/backup-and-restore.md.
+- On Cloud Run, rate limits use the visitor's address that Google appended
+  to `x-forwarded-for`, which a visitor cannot forge. `TRUSTED_PROXY_HOPS=1`
+  is for a load balancer in front, once the service's ingress is closed to
+  everything but that load balancer.
+- Each Google Cloud build runs its migrations in its own copy of the
+  `signudoc-migrate` job, so two builds that overlap cannot run each other's
+  migrations.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small
