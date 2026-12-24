@@ -9,6 +9,7 @@ import {
   SignatureIcon,
   SquareCheckIcon,
   SquareChevronDownIcon,
+  StampIcon,
   TypeIcon,
   UserRoundIcon,
   type LucideIcon,
@@ -216,6 +217,17 @@ const fieldTools: readonly FieldTool[] = [
     type: "initials",
   },
   {
+    // Roughly square on a portrait page: stamps and seals usually are.
+    defaultHeight: 0.1,
+    defaultWidth: 0.16,
+    id: "stamp",
+    label: "Stamp",
+    minHeight: 0.0045,
+    minWidth: 0.006,
+    placeholderLabel: "Stamp",
+    type: "stamp",
+  },
+  {
     defaultHeight: 0.045,
     defaultWidth: 0.2,
     id: "date",
@@ -305,7 +317,8 @@ function canBeOptional(type: PrepareFieldType) {
     type === "checkbox" ||
     type === "number" ||
     type === "dropdown" ||
-    type === "radio"
+    type === "radio" ||
+    type === "stamp"
   );
 }
 
@@ -1472,6 +1485,7 @@ const fieldToolIcons: Record<FieldToolId, LucideIcon> = {
   number: HashIcon,
   radio: CircleDotIcon,
   signature: SignatureIcon,
+  stamp: StampIcon,
   text: TypeIcon,
   "yes-no": MessageCircleQuestionMarkIcon,
 };
