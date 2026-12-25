@@ -223,6 +223,7 @@ const downloadedFileLabels: Record<string, string> = {
   evidence: "certificate",
   original: "document as sent",
   signed: "signed PDF",
+  signer_photo: "signer's photo",
 };
 
 function describeMinutes(minutes: number): string {

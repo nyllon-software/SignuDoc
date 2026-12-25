@@ -131,6 +131,7 @@ type SendRowContext = {
   progress: { envelopeId: string | null };
   reminderIntervalDays: BulkSendRequest["reminderIntervalDays"];
   requireEmailCode: boolean;
+  requirePhoto: boolean;
   sender: BulkSendSender;
   signatureMeaning: SignatureMeaning | null;
   storageService: StorageService;
@@ -249,6 +250,9 @@ function fingerprintBulkSendRequest(
         expiresInDays: input.expiresInDays ?? null,
         reminderIntervalDays: input.reminderIntervalDays ?? null,
         requireEmailCode: input.requireEmailCode === true,
+        // Only when asked, so a batch saved before the photo option was
+        // added still matches its retry.
+        ...(input.requirePhoto === true ? { requirePhoto: true } : {}),
         signatureMeaning: input.signatureMeaning ?? null,
         templateId,
       }),
@@ -590,6 +594,7 @@ async function sendOneRow(
     progress,
     reminderIntervalDays,
     requireEmailCode,
+    requirePhoto,
     sender,
     signatureMeaning,
     storageService,
@@ -598,7 +603,10 @@ async function sendOneRow(
     userId,
   } = context;
   const needsSignerUpdate =
-    copyRecipients.length > 0 || requireEmailCode || signatureMeaning !== null;
+    copyRecipients.length > 0 ||
+    requireEmailCode ||
+    requirePhoto ||
+    signatureMeaning !== null;
   let envelopeId = stored?.envelopeId ?? null;
 
   progress.envelopeId = envelopeId;
@@ -707,6 +715,7 @@ async function sendOneRow(
               id: signer.id,
               name: signer.name,
               requireEmailCode,
+              requirePhoto,
               // An approver in the template stays one.
               role: signer.role,
               signatureMeaning,
@@ -860,6 +869,7 @@ export async function bulkSendFromTemplate(
   const batchKey = parsedInput.batchKey!;
   const copyRecipients = parsedInput.copyRecipients ?? [];
   const requireEmailCode = parsedInput.requireEmailCode === true;
+  const requirePhoto = parsedInput.requirePhoto === true;
   const signatureMeaning = parsedInput.signatureMeaning ?? null;
   const fingerprint = fingerprintBulkSendRequest(template.id, parsedInput);
 
@@ -920,6 +930,7 @@ export async function bulkSendFromTemplate(
           progress,
           reminderIntervalDays: parsedInput.reminderIntervalDays,
           requireEmailCode,
+          requirePhoto,
           sender: sender!,
           signatureMeaning,
           storageService,
