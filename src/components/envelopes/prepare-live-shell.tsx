@@ -31,10 +31,15 @@ import { type PrepareTarget } from "@/lib/prepare-target";
 import {
   describeChoiceFieldProblem,
   describeSelectionRule,
+  type ExecutionChoice,
   findChoiceFieldProblem,
   isGroupedCheckbox,
   labelTextToShow,
+  listExecutionChoices,
   MAX_CHECKBOX_GROUP_BOXES,
+  MAX_EXECUTION_OPTION_LENGTH,
+  MAX_EXECUTION_OPTIONS,
+  MIN_EXECUTION_OPTIONS,
   MAX_FIELD_OPTIONS,
   MAX_FIELD_OPTION_LENGTH,
   MAX_RADIO_GROUP_BUTTONS,
@@ -109,6 +114,8 @@ type PrepareField = FieldPlacement & {
 
 type LiveFieldSource = Array<{
   dateFormat?: DateFormat;
+  executionChoiceId?: string;
+  executionOption?: string;
   groupId?: string;
   height: number;
   id: string;
@@ -181,6 +188,14 @@ type FieldEditorProps = {
   onAddRadioButton: () => void;
   onDelete: () => void;
   onSetDateFormat: (dateFormat: DateFormat) => void;
+  /** Puts the field, with its group, in a signing block, or takes it out. */
+  onSetExecutionBlock: (block: ExecutionBlockTarget | null) => void;
+  /** Renames the field's signing block, on every field of the block. */
+  onRenameExecutionBlock: (name: string) => void;
+  /** The execution choices of the field's signer. */
+  executionChoices: readonly ExecutionChoice[];
+  /** How many fields are in the field's signing block, itself included. */
+  executionBlockSize: number;
   onSetLabel: (label: string | undefined) => void;
   onSetOptions: (options: string[]) => void;
   onSetRequired: (required: boolean) => void;
@@ -188,6 +203,16 @@ type FieldEditorProps = {
   onSignerChange: (signerId: string) => void;
   signers: readonly PrepareShellSigner[];
 };
+
+/**
+ * Where a field goes among the alternative signing blocks: an existing
+ * block, a new block of an existing choice, or the first block of a new
+ * choice.
+ */
+type ExecutionBlockTarget =
+  | { choiceId: string; kind: "existing"; option: string }
+  | { choiceId: string; kind: "new_block" }
+  | { kind: "new_choice" };
 
 type SaveState = "error" | "saved" | "saving";
 type PersistFieldsResult = {
@@ -358,6 +383,8 @@ function buildLiveFields(
 ) {
   return fields.map((field, index) => ({
     dateFormat: field.dateFormat,
+    executionChoiceId: field.executionChoiceId,
+    executionOption: field.executionOption,
     groupId: field.groupId,
     height: field.height,
     id: field.id ?? `field-${index + 1}`,
@@ -416,6 +443,12 @@ function buildFieldRequest(fields: readonly PrepareField[]) {
   return {
     fields: fields.map((field) => ({
       dateFormat: field.type === "date" ? field.dateFormat : undefined,
+      executionChoiceId: field.executionOption
+        ? field.executionChoiceId
+        : undefined,
+      executionOption: field.executionChoiceId
+        ? field.executionOption
+        : undefined,
       groupId:
         field.type === "radio" || field.type === "checkbox"
           ? field.groupId
@@ -636,6 +669,19 @@ function PrepareLiveShellContent({
   const selectedGroupSize = selectedField
     ? fields.filter((field) => isSameChoice(selectedField, field)).length
     : 0;
+  const selectedExecutionChoices = selectedField
+    ? listExecutionChoices(fields).filter(
+        (choice) => choice.signerId === selectedField.signerId,
+      )
+    : [];
+  const selectedExecutionBlockSize =
+    selectedField?.executionChoiceId && selectedField.executionOption
+      ? fields.filter(
+          (field) =>
+            field.executionChoiceId === selectedField.executionChoiceId &&
+            field.executionOption === selectedField.executionOption,
+        ).length
+      : 0;
   const fieldEditorActions = selectedField
     ? {
         onAddCheckbox: () =>
@@ -644,8 +690,12 @@ function PrepareLiveShellContent({
           addRadioButton(selectedField.id, setFields, setSelectedFieldId),
         onDelete: () =>
           deleteField(selectedField.id, setFields, setSelectedFieldId),
+        onRenameExecutionBlock: (name: string) =>
+          renameExecutionBlock(selectedField.id, name, setFields),
         onSetDateFormat: (dateFormat: DateFormat) =>
           setDateFormat(selectedField.id, dateFormat, setFields),
+        onSetExecutionBlock: (block: ExecutionBlockTarget | null) =>
+          setExecutionBlock(selectedField.id, block, setFields),
         onSetLabel: (label: string | undefined) =>
           updateField(selectedField.id, { label }, setFields),
         onSetOptions: (options: string[]) =>
@@ -1340,13 +1390,14 @@ function PrepareLiveShellContent({
                           field={field}
                           isSelected={selectedField?.id === field.id}
                           key={field.id}
-                          label={
+                          label={withExecutionBlock(
+                            field,
                             field.type === "radio" && field.label
                               ? `Radio button: ${field.label}`
                               : field.type === "date" && field.dateFormat
                                 ? dateFormatLabels[field.dateFormat]
-                                : getFieldTool(field.type).placeholderLabel
-                          }
+                                : getFieldTool(field.type).placeholderLabel,
+                          )}
                           onInteractionChange={setIsFieldInteracting}
                           onMove={(deltaX, deltaY) =>
                             moveField(field.id, deltaX, deltaY, setFields)
@@ -1398,6 +1449,8 @@ function PrepareLiveShellContent({
             <div className="panel rounded-[1.25rem] p-4 lg:hidden">
               <FieldEditor
                 {...fieldEditorActions}
+                executionBlockSize={selectedExecutionBlockSize}
+                executionChoices={selectedExecutionChoices}
                 field={selectedField}
                 groupSize={selectedGroupSize}
                 key={selectedField.id}
@@ -1422,6 +1475,8 @@ function PrepareLiveShellContent({
                 {selectedField && fieldEditorActions ? (
                   <FieldEditor
                     {...fieldEditorActions}
+                    executionBlockSize={selectedExecutionBlockSize}
+                    executionChoices={selectedExecutionChoices}
                     field={selectedField}
                     groupSize={selectedGroupSize}
                     key={selectedField.id}
@@ -1830,12 +1885,16 @@ function SaveStatusIndicator({
 }
 
 function FieldEditor({
+  executionBlockSize,
+  executionChoices,
   field,
   groupSize,
   onAddCheckbox,
   onAddRadioButton,
   onDelete,
+  onRenameExecutionBlock,
   onSetDateFormat,
+  onSetExecutionBlock,
   onSetLabel,
   onSetOptions,
   onSetRequired,
@@ -1852,6 +1911,9 @@ function FieldEditor({
   // would lose a trailing space or an empty line in mid-thought. The editor
   // is keyed by field, so these start again for each one.
   const [labelDraft, setLabelDraft] = useState(field.label ?? "");
+  const [blockNameDraft, setBlockNameDraft] = useState(
+    field.executionOption ?? "",
+  );
   const [optionsDraft, setOptionsDraft] = useState(
     (field.options ?? []).join("\n"),
   );
@@ -1862,12 +1924,43 @@ function FieldEditor({
   // stands for the saved value. Otherwise, after the window changes width,
   // typing would put the stale text back over what was saved.
   const shownLabel = labelTextToShow(labelDraft, field.label);
+  // A name another block of this choice already has is kept in the box,
+  // with a warning, and not saved: renaming to it would merge the two
+  // blocks, as typing "AB" over "B" next to "A" passes through "A".
+  const blockNameTaken = (text: string) => {
+    const name = toWellFormedText(text).trim();
+
+    return (
+      name !== field.executionOption &&
+      executionChoices.some(
+        (choice) =>
+          choice.choiceId === field.executionChoiceId &&
+          choice.options.includes(name),
+      )
+    );
+  };
+  const draftBlockNameTaken = blockNameTaken(blockNameDraft);
+  const shownBlockName = draftBlockNameTaken
+    ? blockNameDraft
+    : labelTextToShow(blockNameDraft, field.executionOption);
   const shownOptions = optionsTextToShow(optionsDraft, field.options);
   // For the same reason its inputs cannot share fixed ids.
   const editorId = useId();
   const optionsId = `${editorId}-options`;
   const labelId = `${editorId}-label`;
   const selectionId = `${editorId}-selection`;
+  const blockId = `${editorId}-block`;
+  const blockNameId = `${editorId}-block-name`;
+  const fieldChoice =
+    field.executionChoiceId && field.executionOption
+      ? executionChoices.find(
+          (choice) => choice.choiceId === field.executionChoiceId,
+        )
+      : undefined;
+  const blockValue =
+    fieldChoice && field.executionOption
+      ? encodeExecutionBlock(fieldChoice.choiceId, field.executionOption)
+      : "";
   const selectionRule = field.selectionRule ?? "at_least";
   const selectionCount = field.selectionCount ?? 1;
   // Never offered more boxes than the group has, but the saved number
@@ -2151,6 +2244,109 @@ function FieldEditor({
           </div>
         ) : null}
 
+        <div>
+          <label
+            className="block px-1 text-[0.8125rem] font-semibold text-(--secondary)"
+            htmlFor={blockId}
+          >
+            Signing block
+          </label>
+          <select
+            aria-describedby={`${blockId}-help`}
+            className="field-input mt-2 w-full"
+            id={blockId}
+            onChange={(event) =>
+              onSetExecutionBlock(decodeExecutionBlock(event.target.value))
+            }
+            value={blockValue}
+          >
+            <option value="">Always filled in</option>
+            {executionChoices.map((choice, index) => (
+              <optgroup
+                key={choice.choiceId}
+                label={
+                  executionChoices.length > 1
+                    ? `Choice ${String(index + 1)}: the signer picks one`
+                    : "The signer picks one"
+                }
+              >
+                {choice.options.map((option) => (
+                  <option
+                    key={option}
+                    value={encodeExecutionBlock(choice.choiceId, option)}
+                  >
+                    {option}
+                  </option>
+                ))}
+                {choice.options.length < MAX_EXECUTION_OPTIONS ? (
+                  <option value={`new_block:${choice.choiceId}`}>
+                    + New block in this choice
+                  </option>
+                ) : null}
+              </optgroup>
+            ))}
+            <option value="new_choice">+ New choice of signing blocks</option>
+          </select>
+          {fieldChoice ? (
+            <>
+              <label
+                className="mt-3 block px-1 text-[0.8125rem] font-semibold text-(--secondary)"
+                htmlFor={blockNameId}
+              >
+                Block name, shown to the signer
+              </label>
+              <input
+                className="field-input mt-2"
+                id={blockNameId}
+                aria-describedby={
+                  draftBlockNameTaken ? `${blockNameId}-taken` : undefined
+                }
+                aria-invalid={draftBlockNameTaken || undefined}
+                maxLength={MAX_EXECUTION_OPTION_LENGTH}
+                onBlur={() => {
+                  if (draftBlockNameTaken) {
+                    setBlockNameDraft(field.executionOption ?? "");
+                  }
+                }}
+                onChange={(event) => {
+                  setBlockNameDraft(event.target.value);
+
+                  const name = toWellFormedText(event.target.value).trim();
+
+                  if (name && !blockNameTaken(name)) {
+                    onRenameExecutionBlock(name);
+                  }
+                }}
+                placeholder="Sole director"
+                value={shownBlockName}
+              />
+              {draftBlockNameTaken ? (
+                <p
+                  className="mt-1.5 px-1 text-xs leading-5 font-semibold text-(--warning)"
+                  id={`${blockNameId}-taken`}
+                >
+                  Another block of this choice is already called that. Give this
+                  one a different name.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          <p
+            className={`mt-1.5 px-1 text-xs leading-5 ${
+              fieldChoice && fieldChoice.options.length < MIN_EXECUTION_OPTIONS
+                ? "font-semibold text-(--warning)"
+                : "text-(--tertiary)"
+            }`}
+            id={`${blockId}-help`}
+          >
+            {fieldChoice
+              ? fieldChoice.options.length < MIN_EXECUTION_OPTIONS
+                ? "Put other fields of this signer in another block of this choice: the signer needs at least two blocks to pick from."
+                : `${String(executionBlockSize)} ${executionBlockSize === 1 ? "field" : "fields"} in this block. The signer picks one of ${fieldChoice.options.join(", ")}; the other blocks' fields are marked N/A.`
+              : "For alternative ways to sign, such as by one director or by two: put each way's fields in its own block, and the signer picks the one that applies."}
+          </p>
+        </div>
+
         <Button
           className="w-full bg-(--danger-soft) text-(--danger) hover:bg-[#fbd9d6]"
           onClick={onDelete}
@@ -2264,9 +2460,142 @@ function reassignField(
   setFields((currentFields) => {
     const target = currentFields.find((field) => field.id === fieldId);
 
-    // The buttons of a radio group are answered by one person.
+    // The buttons of a radio group are answered by one person. A signing
+    // block belongs to one signer, so a field given to another leaves it.
     return currentFields.map((field) =>
-      target && isSameChoice(target, field) ? { ...field, signerId } : field,
+      target && isSameChoice(target, field)
+        ? field.signerId === signerId
+          ? field
+          : {
+              ...field,
+              executionChoiceId: undefined,
+              executionOption: undefined,
+              signerId,
+            }
+        : field,
+    );
+  });
+}
+
+function encodeExecutionBlock(choiceId: string, option: string) {
+  return `block:${JSON.stringify([choiceId, option])}`;
+}
+
+function decodeExecutionBlock(value: string): ExecutionBlockTarget | null {
+  if (value === "new_choice") {
+    return { kind: "new_choice" };
+  }
+
+  if (value.startsWith("new_block:")) {
+    return { choiceId: value.slice("new_block:".length), kind: "new_block" };
+  }
+
+  if (value.startsWith("block:")) {
+    const parsed: unknown = JSON.parse(value.slice("block:".length));
+
+    if (
+      Array.isArray(parsed) &&
+      typeof parsed[0] === "string" &&
+      typeof parsed[1] === "string"
+    ) {
+      return { choiceId: parsed[0], kind: "existing", option: parsed[1] };
+    }
+  }
+
+  return null;
+}
+
+/** A placed field's label, with the name of its signing block if it has one. */
+function withExecutionBlock(field: PrepareField, label: string) {
+  return field.executionChoiceId && field.executionOption
+    ? `${field.executionOption}: ${label}`
+    : label;
+}
+
+/**
+ * Puts a field in a signing block, or takes it out of any. A radio or
+ * checkbox group goes with it, since a group is answered in one block.
+ */
+function setExecutionBlock(
+  fieldId: string,
+  target: ExecutionBlockTarget | null,
+  setFields: Dispatch<SetStateAction<PrepareField[]>>,
+) {
+  const newChoiceId = newLocalId();
+
+  setFields((currentFields) => {
+    const source = currentFields.find((field) => field.id === fieldId);
+
+    if (!source) {
+      return currentFields;
+    }
+
+    let block: { choiceId: string; option: string } | null = null;
+
+    if (target?.kind === "existing") {
+      block = { choiceId: target.choiceId, option: target.option };
+    } else if (target?.kind === "new_choice") {
+      block = { choiceId: newChoiceId, option: "Option 1" };
+    } else if (target?.kind === "new_block") {
+      const options = new Set(
+        currentFields
+          .filter((field) => field.executionChoiceId === target.choiceId)
+          .map((field) => field.executionOption),
+      );
+      let number = options.size + 1;
+
+      while (options.has(`Option ${String(number)}`)) {
+        number += 1;
+      }
+
+      block = { choiceId: target.choiceId, option: `Option ${String(number)}` };
+    }
+
+    return currentFields.map((field) =>
+      isSameChoice(source, field)
+        ? {
+            ...field,
+            executionChoiceId: block?.choiceId,
+            executionOption: block?.option,
+          }
+        : field,
+    );
+  });
+}
+
+/** Renames a signing block on every field in it. */
+function renameExecutionBlock(
+  fieldId: string,
+  name: string,
+  setFields: Dispatch<SetStateAction<PrepareField[]>>,
+) {
+  const option = name.slice(0, MAX_EXECUTION_OPTION_LENGTH);
+
+  setFields((currentFields) => {
+    const source = currentFields.find((field) => field.id === fieldId);
+
+    if (!source?.executionChoiceId || !source.executionOption) {
+      return currentFields;
+    }
+
+    // Another block of the choice already has this name: renaming would
+    // merge the two, and they could not be told apart again.
+    if (
+      currentFields.some(
+        (field) =>
+          field.executionChoiceId === source.executionChoiceId &&
+          field.executionOption !== source.executionOption &&
+          field.executionOption === option,
+      )
+    ) {
+      return currentFields;
+    }
+
+    return currentFields.map((field) =>
+      field.executionChoiceId === source.executionChoiceId &&
+      field.executionOption === source.executionOption
+        ? { ...field, executionOption: option }
+        : field,
     );
   });
 }

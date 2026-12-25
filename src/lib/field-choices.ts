@@ -151,6 +151,8 @@ export const selectionRules = [
 export type SelectionRule = (typeof selectionRules)[number];
 
 type ChoiceField = {
+  executionChoiceId?: string | null;
+  executionOption?: string | null;
   groupId?: string | null;
   options?: readonly string[] | null;
   required: boolean;
@@ -234,6 +236,8 @@ export type ChoiceFieldProblem = {
     | "checkbox_group_rule"
     | "checkbox_group_size"
     | "dropdown_options"
+    | "execution_choice_options"
+    | "execution_choice_signature"
     | "radio_group_size";
   signerId: string;
 };
@@ -242,8 +246,9 @@ export type ChoiceFieldProblem = {
  * What still has to be fixed before an envelope can be sent: a dropdown
  * with fewer than two choices, a radio button or checkbox group with a
  * single member, or a checkbox group whose rule asks for more boxes than it
- * has. A draft may be saved in any of these states, because the editor
- * saves as the sender works.
+ * has, or an execution choice with a single signing block. A draft may be
+ * saved in any of these states, because the editor saves as the sender
+ * works.
  */
 export function findChoiceFieldProblem(
   fields: readonly ChoiceField[],
@@ -317,7 +322,7 @@ export function findChoiceFieldProblem(
     }
   }
 
-  return null;
+  return findExecutionChoiceProblem(fields);
 }
 
 export function describeChoiceFieldProblem(
@@ -333,6 +338,10 @@ export function describeChoiceFieldProblem(
       return `A checkbox group for ${signerName} has only one box. Add another box to the group, or remove it.`;
     case "checkbox_group_rule":
       return `A checkbox group for ${signerName} asks for more ticked boxes than it has. Add boxes, or lower the number.`;
+    case "execution_choice_options":
+      return `A choice of signing blocks for ${signerName} has only one block. Add fields to another block, or remove the choice.`;
+    case "execution_choice_signature":
+      return `A signing block for ${signerName} has no Signature field, so choosing it would leave nothing to sign. Add a Signature field to every block, or one outside the blocks.`;
   }
 }
 
@@ -509,4 +518,231 @@ export function describeCheckboxGroupProblem(
   problem: CheckboxGroupProblem,
 ): string {
   return `${describeSelectionRule(problem.selectionRule, problem.selectionCount)} in each checkbox group.`;
+}
+
+// Execution choices: alternative signing blocks for one signer, such as a
+// company signing by its sole director, by two directors, or a person
+// signing with a witness. The fields of one choice share an executionChoiceId
+// and each names its block in executionOption. The signer picks one block:
+// its fields are filled in as usual, and the other blocks' fields are not
+// applicable, left empty and stamped "N/A".
+
+export const MAX_EXECUTION_OPTIONS = 10;
+export const MAX_EXECUTION_OPTION_LENGTH = 80;
+export const MIN_EXECUTION_OPTIONS = 2;
+
+type ExecutionChoiceField = {
+  executionChoiceId?: string | null;
+  executionOption?: string | null;
+  signerId: string;
+  /** The field type, where known: setup checks look for Signature fields. */
+  type?: string;
+};
+
+export type ExecutionChoice = {
+  choiceId: string;
+  /** The blocks, in the order their first field comes. */
+  options: string[];
+  signerId: string;
+};
+
+/** True for a field that belongs to a block of an execution choice. */
+export function isExecutionChoiceField(
+  field: Pick<ExecutionChoiceField, "executionChoiceId" | "executionOption">,
+): boolean {
+  return Boolean(field.executionChoiceId && field.executionOption);
+}
+
+/** The execution choices the fields make up, in the order they first come. */
+export function listExecutionChoices(
+  fields: readonly ExecutionChoiceField[],
+): ExecutionChoice[] {
+  const choices = new Map<string, ExecutionChoice>();
+
+  for (const field of fields) {
+    if (!field.executionChoiceId || !field.executionOption) {
+      continue;
+    }
+
+    const choice = choices.get(field.executionChoiceId);
+
+    if (!choice) {
+      choices.set(field.executionChoiceId, {
+        choiceId: field.executionChoiceId,
+        options: [field.executionOption],
+        signerId: field.signerId,
+      });
+      continue;
+    }
+
+    if (!choice.options.includes(field.executionOption)) {
+      choice.options.push(field.executionOption);
+    }
+  }
+
+  return [...choices.values()];
+}
+
+/**
+ * The block chosen in each execution choice, by choice id. A Map and not an
+ * object: a choice id is the sender's own text, and one such as
+ * "constructor" or "toString" would find a property every object inherits.
+ */
+export type ChosenExecutionOptions = ReadonlyMap<string, string>;
+
+/**
+ * Whether a field is to be filled in, given the blocks chosen so far: a
+ * field outside any execution choice always is, and a field of a block only
+ * when that block is the one chosen.
+ */
+export function isApplicableField(
+  field: Pick<ExecutionChoiceField, "executionChoiceId" | "executionOption">,
+  chosen: ChosenExecutionOptions,
+): boolean {
+  if (!field.executionChoiceId || !field.executionOption) {
+    return true;
+  }
+
+  return chosen.get(field.executionChoiceId) === field.executionOption;
+}
+
+/**
+ * Whether a field belongs to a block other than the one chosen in its
+ * execution choice. A field of a choice not yet made is neither applicable
+ * nor yet not applicable.
+ */
+export function isNotApplicableField(
+  field: Pick<ExecutionChoiceField, "executionChoiceId" | "executionOption">,
+  chosen: ChosenExecutionOptions,
+): boolean {
+  if (!field.executionChoiceId || !field.executionOption) {
+    return false;
+  }
+
+  const option = chosen.get(field.executionChoiceId);
+
+  return option !== undefined && option !== field.executionOption;
+}
+
+export type ExecutionChoiceProblem = {
+  choiceId: string;
+  kind: "duplicate" | "missing" | "unknown_choice" | "unknown_option";
+};
+
+/**
+ * Judges the blocks a signer chose: exactly one block for each execution
+ * choice of theirs, and only blocks that exist. Returns the first problem,
+ * or null.
+ */
+export function judgeExecutionChoices(
+  fields: readonly ExecutionChoiceField[],
+  selections: ReadonlyArray<{ choiceId: string; option: string }>,
+): ExecutionChoiceProblem | null {
+  const choices = new Map(
+    listExecutionChoices(fields).map(
+      (choice) => [choice.choiceId, choice] as const,
+    ),
+  );
+  const seen = new Set<string>();
+
+  for (const selection of selections) {
+    const choice = choices.get(selection.choiceId);
+
+    if (!choice) {
+      return { choiceId: selection.choiceId, kind: "unknown_choice" };
+    }
+
+    if (seen.has(selection.choiceId)) {
+      return { choiceId: selection.choiceId, kind: "duplicate" };
+    }
+
+    seen.add(selection.choiceId);
+
+    if (!choice.options.includes(selection.option)) {
+      return { choiceId: selection.choiceId, kind: "unknown_option" };
+    }
+  }
+
+  for (const choiceId of choices.keys()) {
+    if (!seen.has(choiceId)) {
+      return { choiceId, kind: "missing" };
+    }
+  }
+
+  return null;
+}
+
+/** What a signer is told about the blocks they chose, when they are wrong. */
+export function describeExecutionChoiceProblem(
+  problem: ExecutionChoiceProblem,
+): string {
+  switch (problem.kind) {
+    case "missing":
+      return "Choose which signing block applies to you before finishing.";
+    case "duplicate":
+      return "Choose only one signing block in each choice.";
+    case "unknown_choice":
+    case "unknown_option":
+      return "A signing block you chose is not on this document. Reload the page and choose again.";
+  }
+}
+
+export type ExecutionChoiceSetupProblem = {
+  kind: "execution_choice_options" | "execution_choice_signature";
+  signerId: string;
+};
+
+/**
+ * An execution choice that cannot be sent: one with a single block, which
+ * leaves the signer nothing to choose.
+ */
+export function findExecutionChoiceProblem(
+  fields: readonly ExecutionChoiceField[],
+): ExecutionChoiceSetupProblem | null {
+  const choices = listExecutionChoices(fields);
+
+  for (const choice of choices) {
+    if (choice.options.length < MIN_EXECUTION_OPTIONS) {
+      return { kind: "execution_choice_options", signerId: choice.signerId };
+    }
+  }
+
+  // Whatever blocks a signer chooses, a Signature field must be left for
+  // them to sign. One outside every choice always is. Otherwise some choice
+  // must hold a Signature field in each of its blocks: if every choice has
+  // a block without one, choosing those blocks leaves nothing to sign.
+  const signerIds = new Set(choices.map((choice) => choice.signerId));
+
+  for (const signerId of signerIds) {
+    const signatures = fields.filter(
+      (field) => field.signerId === signerId && field.type === "signature",
+    );
+
+    // A signer with no Signature field at all is refused by the check that
+    // every signer has one.
+    if (
+      signatures.length === 0 ||
+      signatures.some((field) => !field.executionChoiceId)
+    ) {
+      continue;
+    }
+
+    const alwaysSigned = choices.some(
+      (choice) =>
+        choice.signerId === signerId &&
+        choice.options.every((option) =>
+          signatures.some(
+            (field) =>
+              field.executionChoiceId === choice.choiceId &&
+              field.executionOption === option,
+          ),
+        ),
+    );
+
+    if (!alwaysSigned) {
+      return { kind: "execution_choice_signature", signerId };
+    }
+  }
+
+  return null;
 }
