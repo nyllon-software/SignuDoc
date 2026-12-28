@@ -11,7 +11,10 @@ import {
   resolveSettings,
   type ResolvedSettings,
 } from "@/lib/settings";
-import { resolveSignerPrivacyPage } from "@/lib/signer-privacy";
+import {
+  resolveSignerPrivacyPage,
+  signerPrivacyRecipientsText,
+} from "@/lib/signer-privacy";
 import { isHostedMode } from "@/lib/utils/env";
 
 async function loadSignerPrivacySettings(): Promise<ResolvedSettings> {
@@ -67,15 +70,6 @@ export default async function SignerPrivacyPage(props: PrivacyProps) {
   const retention = settings.retentionDays
     ? t(locale, "privacy.retention.days", { days: settings.retentionDays })
     : t(locale, "privacy.retention.untilDeleted");
-  const { hosting, storage } = notice.deployment;
-  const recipientsKey =
-    hosting === "vercel"
-      ? storage === "blob"
-        ? "privacy.recipients.vercelBlob"
-        : "privacy.recipients.vercelStorage"
-      : storage === "blob"
-        ? "privacy.recipients.selfHostedBlob"
-        : "privacy.recipients.selfHostedLocal";
 
   return (
     <PublicDocumentShell
@@ -127,7 +121,9 @@ export default async function SignerPrivacyPage(props: PrivacyProps) {
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
           {t(locale, "privacy.recipients.heading")}
         </h2>
-        <p>{t(locale, recipientsKey, { organization })}</p>
+        <p>
+          {signerPrivacyRecipientsText(locale, organization, notice.deployment)}
+        </p>
       </section>
 
       <section className="space-y-3">
