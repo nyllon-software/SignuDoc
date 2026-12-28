@@ -255,6 +255,10 @@ test("premature manual reminder returns 429 with UTC availability message matchi
         ]);
       }
 
+      if (normalized.includes("from public.app_settings")) {
+        return queryResult([{}]);
+      }
+
       if (normalized.includes("FROM fields WHERE envelope_id IN")) {
         return queryResult([]);
       }

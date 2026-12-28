@@ -362,6 +362,12 @@ async function createFakeDb(initial: {
     }
 
     if (
+      sql.startsWith("UPDATE signers SET language = COALESCE(language, $1)")
+    ) {
+      return queryResult([], 1);
+    }
+
+    if (
       sql.startsWith("INSERT INTO webhook_deliveries") ||
       sql.startsWith("UPDATE webhook_deliveries")
     ) {

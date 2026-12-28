@@ -126,7 +126,10 @@ test("each date field stamps the day, the day and time, or the time, in the sign
   );
   await recordSignerConsent(
     link.token,
-    { disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION },
+    {
+      disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION,
+      language: "en",
+    },
     { database },
   );
   await submitSigningForToken(

@@ -73,6 +73,7 @@ import {
   selectionBounds,
 } from "@/lib/field-choices";
 import { typedSignatureFontFamily } from "@/app/fonts";
+import { type SignerLocale, t } from "@/lib/i18n";
 import { getInitials } from "@/lib/initials";
 import {
   SignatureImageError,
@@ -589,16 +590,17 @@ export type ProviderSignatureProblem =
 function describeProviderProblem(
   problem: ProviderSignatureProblem,
   providerName: string,
+  locale: SignerLocale,
 ): string {
   switch (problem) {
     case "cancelled":
-      return `You did not finish signing at ${providerName}. Nothing was signed, so you can try again.`;
+      return t(locale, "providerProblem.cancelled", { provider: providerName });
     case "expired":
-      return "Your earlier signing session ended before it finished. Nothing was signed, so you can try again.";
+      return t(locale, "providerProblem.expired");
     case "name":
-      return `The certificate you signed with at ${providerName} is not in the name this document was sent to. Nothing was signed. If your name was entered wrong, ask the sender to correct it to the name on your certificate. They can change it on this document, and you will get a new signing link.`;
+      return t(locale, "providerProblem.name", { provider: providerName });
     default:
-      return `${providerName} could not complete your signature. Nothing was signed. Try again, or ask the sender for help.`;
+      return t(locale, "providerProblem.failed", { provider: providerName });
   }
 }
 
@@ -608,6 +610,7 @@ function entryMode(entry: SignatureEntry | null | undefined) {
 
 export function SigningLiveShell({
   embedOrigin = null,
+  locale = "en",
   record,
   savedSignature: initialSavedSignature = null,
   signatureProblem = null,
@@ -615,6 +618,8 @@ export function SigningLiveShell({
 }: {
   /** The site framing an embedded signing page, told when it is done. */
   embedOrigin?: string | null;
+  /** The signer's language, fixed when sent. */
+  locale?: SignerLocale;
   record: SigningPayload;
   savedSignature?: string | null;
   signatureProblem?: ProviderSignatureProblem | null;
@@ -702,6 +707,7 @@ export function SigningLiveShell({
         signingNow,
         new Date(signingNow).getTimezoneOffset(),
         format,
+        locale,
       ),
     ]),
   ) as Record<DateFormat, string>;
@@ -1072,7 +1078,10 @@ export function SigningLiveShell({
 
     try {
       const response = await fetch(record.consentUrl, {
-        body: JSON.stringify({ disclosureVersion: record.disclosure.version }),
+        body: JSON.stringify({
+          disclosureVersion: record.disclosure.version,
+          language: locale,
+        }),
         headers: { "content-type": "application/json" },
         method: "POST",
       });
@@ -1082,16 +1091,14 @@ export function SigningLiveShell({
       } | null;
 
       if (!response.ok || typeof payload?.consentedAt !== "number") {
-        setConsentError(
-          payload?.error ?? "Your agreement could not be saved right now.",
-        );
+        setConsentError(payload?.error ?? t(locale, "consentDialog.saveError"));
         return false;
       }
 
       setConsentedAt(payload.consentedAt);
       return true;
     } catch {
-      setConsentError("Your agreement could not be saved right now.");
+      setConsentError(t(locale, "consentDialog.saveError"));
       return false;
     } finally {
       setIsSavingConsent(false);
@@ -1202,6 +1209,7 @@ export function SigningLiveShell({
       <div
         aria-label="Electronic records and signatures disclosure"
         className="well max-h-[45vh] space-y-4 overflow-y-auto px-4 py-4 text-sm leading-6 text-(--secondary) sm:px-5"
+        lang={record.disclosure.language ?? locale}
         role="region"
         tabIndex={0}
       >
@@ -1224,7 +1232,7 @@ export function SigningLiveShell({
       </div>
       <label className="flex items-start gap-3 text-sm leading-6 text-(--fg)">
         <Checkbox
-          aria-label="I agree to use electronic records and signatures"
+          aria-label={t(locale, "consentDialog.checkboxAria")}
           checked={isConsentChecked}
           className="mt-1"
           disabled={isSavingConsent}
@@ -1241,7 +1249,7 @@ export function SigningLiveShell({
   ) : null;
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col" lang={locale}>
       <header className="sticky top-0 z-20 bg-[rgba(243,244,248,0.88)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex min-w-0 items-center gap-5">
@@ -1262,7 +1270,9 @@ export function SigningLiveShell({
               href={`${record.documentUrl}?download=1`}
             >
               <DownloadIcon aria-hidden="true" className="size-4" />
-              <span className="sr-only sm:not-sr-only">Download PDF</span>
+              <span className="sr-only sm:not-sr-only">
+                {t(locale, "live.downloadPdf")}
+              </span>
             </a>
             <ShellButton
               className="min-h-11 px-4"
@@ -1292,6 +1302,7 @@ export function SigningLiveShell({
             {describeProviderProblem(
               signatureProblem,
               providerSignature.providerName,
+              locale,
             )}
           </div>
         ) : null}
@@ -1329,7 +1340,7 @@ export function SigningLiveShell({
                     <ChevronLeftIcon className="size-4" />
                   </button>
                   <div className="min-w-[7.5rem] text-center">
-                    <p className="sr-only">Document page</p>
+                    <p className="sr-only">{t(locale, "live.documentPage")}</p>
                     <p className="text-sm font-bold text-(--fg)">
                       {`Page ${activePage} of ${record.pageCount}`}
                     </p>
@@ -1358,6 +1369,7 @@ export function SigningLiveShell({
                       pageVisibleFields.length === 0
                     }
                     remainingFields={remainingFields}
+                    locale={locale}
                   />
                 </div>
               </div>
@@ -1417,6 +1429,7 @@ export function SigningLiveShell({
                               checkboxValue={Boolean(checkboxValues[field.id])}
                               field={field}
                               key={field.id}
+                              locale={locale}
                               localDateLabels={localDateLabels}
                               isInvalid={isInvalidEntry(field)}
                               tooLongMessage={
@@ -1493,10 +1506,12 @@ export function SigningLiveShell({
               </div>
 
               <div className="well mt-5 p-4" hidden={isApprover}>
-                <p className="section-eyebrow">Ready to finish</p>
+                <p className="section-eyebrow">
+                  {t(locale, "live.readyToFinish")}
+                </p>
                 <p className="mt-1.5 text-[0.9375rem] font-bold text-(--fg)">
                   {remainingFields === 0
-                    ? "All required fields complete"
+                    ? t(locale, "live.allComplete")
                     : `${remainingFields} required field${remainingFields === 1 ? "" : "s"} remaining`}
                 </p>
                 {invalidNumberCount > 0 ? (
@@ -1555,7 +1570,9 @@ export function SigningLiveShell({
                     setIsFinishDialogOpen(true);
                   }}
                 >
-                  {isApprover ? "Approve" : "Finish"}
+                  {isApprover
+                    ? t(locale, "approval.approve")
+                    : t(locale, "live.finish")}
                 </ShellButton>
               </div>
             </section>
@@ -1565,7 +1582,9 @@ export function SigningLiveShell({
               hidden={isApprover}
             >
               <div className="flex items-center justify-between gap-3">
-                <p className="section-eyebrow">Assigned fields</p>
+                <p className="section-eyebrow">
+                  {t(locale, "live.assignedFields")}
+                </p>
                 <span className="pill pill-neutral">
                   {actionSummaryFields.length}
                 </span>
@@ -1609,6 +1628,7 @@ export function SigningLiveShell({
           }
           drawnSignatureVersion={drawnSignatureVersion}
           fieldType={signatureModal.type}
+          locale={locale}
           onApply={(entry) => {
             setReusableSignatureEntries((current) => ({
               ...current,
@@ -1655,10 +1675,21 @@ export function SigningLiveShell({
         <DialogFrame
           description={
             isApprover
-              ? `You are approving "${record.envelopeTitle}" from ${record.senderName}.`
-              : `You are signing "${record.envelopeTitle}" from ${record.senderName}.`
+              ? t(locale, "approval.finish.description", {
+                  title: record.envelopeTitle,
+                  sender: record.senderName,
+                })
+              : t(locale, "finishDialog.description", {
+                  title: record.envelopeTitle,
+                  sender: record.senderName,
+                })
           }
-          title={isApprover ? "Approve this document?" : "Finish signing?"}
+          lang={locale}
+          title={
+            isApprover
+              ? t(locale, "approval.finish.title")
+              : t(locale, "finishDialog.title")
+          }
           onClose={() => {
             if (isSubmitting) {
               return;
@@ -1670,30 +1701,26 @@ export function SigningLiveShell({
         >
           {isApprover ? (
             <p className="text-sm leading-6 text-(--secondary)">
-              By clicking Approve, you confirm that you reviewed this document
-              and approve it. Your approval is recorded in its audit trail and
-              certificate. You place no signature on the document.
+              {t(locale, "approval.finish.confirm")}
             </p>
           ) : providerSignature ? (
             <div className="grid gap-3 text-sm leading-6 text-(--secondary)">
               <p>
                 This document asks for{" "}
                 {providerSignature.level === "qualified"
-                  ? "a qualified electronic signature"
-                  : "an advanced electronic signature"}
+                  ? t(locale, "certificate.qualified")
+                  : t(locale, "certificate.advanced")}
                 , made with a certificate in your own name.
               </p>
               <p>
-                Next, {providerSignature.providerName} asks you to confirm who
-                you are and to approve the signature. When it is done, you come
-                back here. By continuing, you confirm that your signature is
-                intended to be binding for this document.
+                {t(locale, "finishDialog.providerSteps", {
+                  provider: providerSignature.providerName,
+                })}
               </p>
             </div>
           ) : (
             <p className="text-sm leading-6 text-(--secondary)">
-              By clicking Finish, you confirm that your electronic signature is
-              intended to be binding for this document.
+              {t(locale, "finishDialog.plainConfirm")}
             </p>
           )}
           {needsConsentAtFinish ? disclosureConsent : null}
@@ -1701,7 +1728,7 @@ export function SigningLiveShell({
             <div className="grid gap-4">
               <div className="well rounded-xl px-3.5 py-3">
                 <p className="text-xs font-semibold text-(--tertiary)">
-                  Meaning of your signature
+                  {t(locale, "finishDialog.meaningOfSignature")}
                 </p>
                 <p className="mt-0.5 text-sm font-semibold text-(--fg)">
                   {part11.meaningLabel}: {part11.meaningStatement}
@@ -1709,7 +1736,7 @@ export function SigningLiveShell({
               </div>
               <label className="flex items-start gap-3 text-sm leading-6 text-(--secondary)">
                 <Checkbox
-                  aria-label="I confirm the meaning of my signature"
+                  aria-label={t(locale, "finishDialog.confirmMeaningAria")}
                   checked={isMeaningConfirmed}
                   className="mt-1"
                   disabled={isSubmitting}
@@ -1772,15 +1799,17 @@ export function SigningLiveShell({
             >
               {isApprover
                 ? isSubmitting
-                  ? "Approving..."
-                  : "Approve"
+                  ? t(locale, "approval.approving")
+                  : t(locale, "approval.approve")
                 : providerSignature
                   ? isSubmitting
-                    ? "Preparing..."
-                    : `Continue to ${providerSignature.providerName}`
+                    ? t(locale, "finishDialog.preparing")
+                    : t(locale, "finishDialog.continueToProvider", {
+                        provider: providerSignature.providerName,
+                      })
                   : isSubmitting
-                    ? "Finishing..."
-                    : "Finish signing"}
+                    ? t(locale, "finishDialog.finishing")
+                    : t(locale, "finishDialog.finishSigning")}
             </ShellButton>
           </div>
         </DialogFrame>
@@ -1788,9 +1817,20 @@ export function SigningLiveShell({
 
       {needsConsent && !consentAtFinish && !isDeclineDialogOpen ? (
         <DialogFrame
-          description={`${record.senderName} sent you "${record.envelopeTitle}" to ${isApprover ? "review and approve" : "sign"} electronically.`}
+          description={t(
+            locale,
+            isApprover
+              ? "approval.consent.description"
+              : "consentDialog.description",
+            { sender: record.senderName, title: record.envelopeTitle },
+          )}
+          lang={record.disclosure.language ?? locale}
           onClose={() => undefined}
-          title={isApprover ? "Before you approve" : "Before you sign"}
+          title={
+            isApprover
+              ? t(locale, "approval.consent.title")
+              : t(locale, "consentDialog.title")
+          }
         >
           {disclosureConsent}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -1802,14 +1842,16 @@ export function SigningLiveShell({
               }}
               variant="secondary"
             >
-              {isApprover ? "Reject" : "Decline"}
+              {isApprover
+                ? t(locale, "approval.reject")
+                : t(locale, "live.decline")}
             </ShellButton>
             <ShellButton
               disabled={!isConsentChecked}
               loading={isSavingConsent}
               onClick={handleConsent}
             >
-              Agree and continue
+              {t(locale, "consentDialog.agree")}
             </ShellButton>
           </div>
         </DialogFrame>
@@ -1817,8 +1859,21 @@ export function SigningLiveShell({
 
       {isDeclineDialogOpen ? (
         <DialogFrame
-          description={`The sender (${record.senderName}) will be notified that you ${isApprover ? "rejected it" : "declined"}. This ends the envelope for everyone and cannot be undone.`}
-          title={isApprover ? "Reject this document?" : "Decline to sign?"}
+          description={
+            isApprover
+              ? t(locale, "approval.reject.description", {
+                  sender: record.senderName,
+                })
+              : t(locale, "declineDialog.description", {
+                  sender: record.senderName,
+                })
+          }
+          lang={locale}
+          title={
+            isApprover
+              ? t(locale, "approval.reject.title")
+              : t(locale, "declineDialog.title")
+          }
           onClose={() => {
             if (isDeclining) {
               return;
@@ -1830,7 +1885,7 @@ export function SigningLiveShell({
         >
           <label className="grid gap-1.5">
             <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-              Reason (optional)
+              {t(locale, "declineDialog.reason")}
             </span>
             <Textarea
               autoFocus
@@ -1839,7 +1894,7 @@ export function SigningLiveShell({
               maxLength={MAX_DECLINE_REASON_LENGTH}
               name="signing-decline-reason"
               onChange={(event) => setDeclineReason(event.target.value)}
-              placeholder="I'd like to discuss some terms first..."
+              placeholder={t(locale, "declineDialog.reasonPlaceholder")}
               value={declineReason}
             />
           </label>
@@ -1857,7 +1912,7 @@ export function SigningLiveShell({
               }}
               variant="secondary"
             >
-              Cancel
+              {t(locale, "declineDialog.cancel")}
             </ShellButton>
             <ShellButton
               loading={isDeclining}
@@ -1866,11 +1921,11 @@ export function SigningLiveShell({
             >
               {isApprover
                 ? isDeclining
-                  ? "Rejecting..."
-                  : "Reject"
+                  ? t(locale, "approval.rejecting")
+                  : t(locale, "approval.reject")
                 : isDeclining
-                  ? "Declining..."
-                  : "Decline to sign"}
+                  ? t(locale, "declineDialog.declining")
+                  : t(locale, "declineDialog.declineToSign")}
             </ShellButton>
           </div>
         </DialogFrame>
@@ -1881,10 +1936,12 @@ export function SigningLiveShell({
 
 function SigningToolbarStatus({
   hasLockedFields,
+  locale,
   pageHasNoFields,
   remainingFields,
 }: {
   hasLockedFields: boolean;
+  locale: SignerLocale;
   pageHasNoFields: boolean;
   remainingFields: number;
 }) {
@@ -1922,15 +1979,15 @@ function SigningToolbarStatus({
       <div className="min-w-0">
         <p className="text-[0.8125rem] font-bold leading-tight text-(--fg)">
           {remainingFields === 0
-            ? "Ready to finish"
+            ? t(locale, "live.readyToFinish")
             : `${remainingFields} required remaining`}
         </p>
         <p className="text-xs leading-tight text-(--tertiary)">
           {pageHasNoFields
             ? "No fields on this page"
             : hasLockedFields
-              ? "Locked values visible"
-              : "Current signer view"}
+              ? t(locale, "live.lockedValues")
+              : t(locale, "live.currentSignerView")}
         </p>
       </div>
     </div>
@@ -1940,11 +1997,13 @@ function SigningToolbarStatus({
 function SignerFieldEditor({
   error,
   field,
+  locale,
   onChange,
   value,
 }: {
   error: string | null;
   field: SigningCurrentField;
+  locale?: SignerLocale;
   onChange: (value: string) => void;
   value: string;
 }) {
@@ -2086,8 +2145,15 @@ function SignerFieldEditor({
       )}
       {open && (
         <DialogFrame
-          description={error ?? (field.required ? "Required" : "Optional")}
+          description={
+            error ??
+            t(
+              locale ?? "en",
+              field.required ? "pills.required" : "live.optional",
+            )
+          }
           fallbackFocusId={id}
+          lang={locale}
           onClose={() => setOpen(false)}
           title={label}
         >
@@ -2103,6 +2169,7 @@ function CurrentSignerField({
   checkboxValue,
   field,
   isInvalid,
+  locale,
   localDateLabels,
   onCheckboxChange,
   onSignatureClick,
@@ -2116,6 +2183,7 @@ function CurrentSignerField({
   field: SigningCurrentField;
   /** True for a number field holding something that is not a number. */
   isInvalid: boolean;
+  locale?: SignerLocale;
   localDateLabels: Record<DateFormat, string>;
   onCheckboxChange: (checked: boolean) => void;
   onSignatureClick: () => void;
@@ -2212,6 +2280,7 @@ function CurrentSignerField({
       <SignerFieldEditor
         field={field}
         error={tooLongMessage ?? (isInvalid ? NUMBER_ENTRY_MESSAGE : null)}
+        locale={locale}
         onChange={onTextChange}
         value={textValue}
       />
@@ -2404,6 +2473,7 @@ function SignatureModal({
   existingEntry,
   drawnSignatureVersion,
   fieldType,
+  locale,
   onApply,
   onClearDrawnSignature,
   onClose,
@@ -2416,6 +2486,7 @@ function SignatureModal({
   existingEntry?: SignatureEntry;
   drawnSignatureVersion: number;
   fieldType: "initials" | "signature";
+  locale: SignerLocale;
   onApply: (entry: SignatureEntry) => void;
   onClearDrawnSignature: () => void;
   onClose: () => void;
@@ -2472,7 +2543,7 @@ function SignatureModal({
   });
   const drawPreviewMessage =
     drawnSignatureVersion === 0
-      ? "Draw with mouse or finger"
+      ? t(locale, "modal.drawPrompt")
       : `Canvas cleared ${drawnSignatureVersion} time${drawnSignatureVersion === 1 ? "" : "s"}`;
   const typedPlaceholder =
     fieldType === "initials" ? "Type your initials" : "Type your signature";
@@ -2549,9 +2620,12 @@ function SignatureModal({
 
   return (
     <DialogFrame
-      description="By signing, you agree that this electronic signature is the legal equivalent of your manual signature."
+      description={t(locale, "modal.description")}
+      lang={locale}
       title={
-        fieldType === "initials" ? "Add your initials" : "Add your signature"
+        fieldType === "initials"
+          ? t(locale, "modal.addInitials")
+          : t(locale, "modal.addSignature")
       }
       onClose={onClose}
     >
@@ -2560,6 +2634,7 @@ function SignatureModal({
           <>
             <SignatureDrawCanvas
               emptyMessage={drawPreviewMessage}
+              locale={locale}
               // The canvas unmounts while the Type tab is shown, so it is seeded
               // from the drawing that Apply would use, never a stale one.
               initialDataUrl={drawnSignatureDataUrl}
@@ -2662,7 +2737,7 @@ function SignatureModal({
                 {normalizedTypedSignatureValue || typedPlaceholder}
               </p>
               <p className="mt-4 text-xs font-medium text-(--tertiary)">
-                Rendered in signature style
+                {t(locale, "modal.rendered")}
               </p>
             </div>
           </>
@@ -2701,10 +2776,12 @@ function SignatureModal({
 function SignatureDrawCanvas({
   emptyMessage,
   initialDataUrl,
+  locale,
   onChange,
 }: {
   emptyMessage: string;
   initialDataUrl?: string | null;
+  locale: SignerLocale;
   onChange: (value: string | null) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2867,7 +2944,7 @@ function SignatureDrawCanvas({
   return (
     <div className="relative overflow-hidden rounded-xl border-2 border-dashed border-(--border-strong) bg-white">
       <canvas
-        aria-label="Draw signature canvas"
+        aria-label={t(locale, "modal.canvasAria")}
         className="h-[220px] w-full touch-none"
         onPointerCancel={handlePointerEnd}
         onPointerDown={handlePointerDown}
@@ -2889,12 +2966,14 @@ function DialogFrame({
   children,
   description,
   fallbackFocusId,
+  lang,
   onClose,
   title,
 }: {
   children: ReactNode;
   description: string;
   fallbackFocusId?: string;
+  lang?: string;
   onClose: () => void;
   title: string;
 }) {
@@ -2930,7 +3009,7 @@ function DialogFrame({
         }}
         showCloseButton={false}
       >
-        <div>
+        <div lang={lang}>
           <DialogHeader className="space-y-2 px-6 pt-6 sm:px-8 sm:pt-8">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
