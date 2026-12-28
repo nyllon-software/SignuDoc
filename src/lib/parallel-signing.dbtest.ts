@@ -177,7 +177,10 @@ async function createSteppedEnvelope(steps: readonly number[]) {
     if (link) {
       await recordSignerConsent(
         link.token,
-        { disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION },
+        {
+          language: "en",
+          disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION,
+        },
         { database },
       );
     }
@@ -208,7 +211,10 @@ async function takeOverLink(party: Party) {
   assert.equal(updated.rowCount, 1, `${party.name} is not waiting`);
   await recordSignerConsent(
     link.token,
-    { disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION },
+    {
+      language: "en",
+      disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION,
+    },
     { database },
   );
   party.token = link.token;

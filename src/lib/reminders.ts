@@ -1,4 +1,4 @@
-import { type Branding } from "./branding.ts";
+import { buildBranding, type Branding } from "./branding.ts";
 import {
   formatDeadline,
   isEnvelopeExpired,
@@ -12,12 +12,13 @@ import {
   queryOne,
   withTransaction,
 } from "./db/connection.ts";
+import { type SignerLocale, t } from "./i18n.ts";
 import {
   manualNudgeResponseSchema,
   type EnvelopeRecord,
 } from "./schemas/envelope.ts";
 import { type SignerRecord } from "./schemas/signer.ts";
-import { getBranding } from "./settings.ts";
+import { readStoredSettings, resolveSettings } from "./settings.ts";
 import {
   lockEnvelopeAuditChain,
   recordAuditEvent,
@@ -65,6 +66,7 @@ type ReminderEnvelopeRow = {
 };
 
 type ReminderSignerRow = {
+  language: SignerLocale | null;
   email: string;
   envelopeId: string;
   id: string;
@@ -95,6 +97,7 @@ type ReminderRequest =
   | { kind: "automatic" };
 
 type PersistedReminder = {
+  language: SignerLocale;
   auditEventId: string;
   envelopeExpiresAt: number | null;
   envelopeId: string;
@@ -233,6 +236,7 @@ async function getCurrentSignerForEnvelope(
         name,
         email,
         role,
+        language,
         sign_order AS "signOrder",
         status,
         signing_token_hash AS "signingTokenHash",
@@ -257,6 +261,8 @@ function buildReminderEmail(input: {
   envelopeTitle: string;
   expiresAt?: number | null;
   kind: ReminderRequest["kind"];
+  /** The signer's language: the install's signer language. */
+  locale: SignerLocale;
   part11?: boolean;
   senderName: string;
   /** Another signer has the same address: name who this one is for. */
@@ -266,53 +272,87 @@ function buildReminderEmail(input: {
   signerRole?: "approver" | "signer";
   signingUrl: string;
 }) {
+  const { locale } = input;
   const automatic = input.kind === "automatic";
   const action = describeRequestedAction(input.signerRole);
   const subject = subjectForSigner(
-    automatic
-      ? `Reminder: ${input.senderName} is waiting for your ${action.noun} on "${input.envelopeTitle}"`
-      : `${input.senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}"`,
+    t(
+      locale,
+      input.signerRole === "approver"
+        ? automatic
+          ? "approval.reminder.auto.subject"
+          : "approval.reminder.manual.subject"
+        : automatic
+          ? "email.reminder.auto.subject"
+          : "email.reminder.manual.subject",
+      { sender: input.senderName, title: input.envelopeTitle },
+    ),
     input.signerName,
     input.sharedAddress,
+    locale,
   );
-  const introLine = automatic
-    ? `${input.senderName} is still waiting for your ${action.noun} on "${input.envelopeTitle}", sent through ${input.branding.productName}.`
-    : `${input.senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}" through ${input.branding.productName}.`;
+  const introLine = t(
+    locale,
+    input.signerRole === "approver"
+      ? automatic
+        ? "approval.reminder.auto.intro"
+        : "approval.reminder.manual.intro"
+      : automatic
+        ? "email.reminder.auto.intro"
+        : "email.reminder.manual.intro",
+    {
+      sender: input.senderName,
+      title: input.envelopeTitle,
+      product: input.branding.productName,
+    },
+  );
+  const greeting = t(locale, "email.greeting", { name: input.signerName });
+  const cta = t(
+    locale,
+    input.signerRole === "approver" ? "approval.cta" : "email.cta",
+  );
   const sharedAddressLine = buildSharedAddressLine(
     input.signerName,
     input.sharedAddress,
+    locale,
   );
-  const deadlineLine = buildDeadlineLine(input.expiresAt);
+  const deadlineLine = buildDeadlineLine(input.expiresAt, locale);
   const accountLine = buildAccountLine(
     input.branding.productName,
     action.accountLine,
     input.part11,
+    locale,
   );
+  const newestLink = t(locale, "email.newestLink");
   const textBody = [
-    `Hi ${input.signerName},`,
+    greeting,
     "",
     introLine,
     "",
-    `${action.linkText} here:`,
+    t(
+      locale,
+      input.signerRole === "approver" ? "approval.ctaText" : "email.ctaText",
+    ),
     input.signingUrl,
     ...(sharedAddressLine ? ["", sharedAddressLine] : []),
     ...(deadlineLine ? ["", deadlineLine] : []),
     "",
     accountLine,
-    "If you receive a newer invitation or reminder link, use the newest one.",
+    newestLink,
   ].join("\n");
   const htmlBody = [
-    `<p>Hi ${escapeHtml(input.signerName)},</p>`,
+    `<p>${escapeHtml(greeting)}</p>`,
     `<p>${escapeHtml(introLine)}</p>`,
-    `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
+    `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(cta)}</a></p>`,
     sharedAddressLine ? `<p>${escapeHtml(sharedAddressLine)}</p>` : "",
     deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",
     `<p>${escapeHtml(accountLine)}</p>`,
-    "<p>If you receive a newer invitation or reminder link, use the newest one.</p>",
+    `<p>${escapeHtml(newestLink)}</p>`,
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
       htmlBody,
+      locale,
       textBody,
     },
     input.branding,
@@ -530,6 +570,7 @@ async function persistReminder(
     const signerMetadata = {
       signerEmail: persistedSigner.email,
       signerId: persistedSigner.id,
+      language: persistedSigner.language ?? "en",
       signerName: persistedSigner.name,
       signerOrder: persistedSigner.signOrder,
     };
@@ -581,6 +622,7 @@ async function persistReminder(
           : persistedEnvelope.ownerName?.trim() || persistedEnvelope.ownerEmail,
       signerEmail: persistedSigner.email,
       signerId: persistedSigner.id,
+      language: persistedSigner.language ?? "en",
       signerName: persistedSigner.name,
       signerRole: persistedSigner.role === "approver" ? "approver" : "signer",
       userId: persistedEnvelope.userId,
@@ -597,6 +639,7 @@ async function deliverReminder(
   kind: ReminderRequest["kind"],
   database: DbPool,
   emailService: EmailService,
+  branding: Branding,
 ): Promise<void> {
   const template = kind === "automatic" ? "automatic_reminder" : "manual_nudge";
   let reminderMessageId: string | undefined;
@@ -610,11 +653,12 @@ async function deliverReminder(
     reminderMessageId = (
       await emailService.send(
         buildReminderEmail({
-          branding: await getBranding(),
+          branding,
           envelopeId: persisted.envelopeId,
           envelopeTitle: persisted.envelopeTitle,
           expiresAt: persisted.envelopeExpiresAt,
           kind,
+          locale: persisted.language,
           part11: persisted.envelopePart11,
           senderName: persisted.senderName,
           sharedAddress: sharingEmail.has(persisted.signerId),
@@ -738,9 +782,13 @@ export async function sendManualEnvelopeNudge(
   // Before the reminder is saved: saving retires the signer's current link,
   // so with no email to carry the new one the signer would be left with none.
   let service: EmailService;
+  let branding: Branding;
 
   try {
     service = emailService ?? createEmailService();
+    branding = buildBranding(
+      resolveSettings(await readStoredSettings(database)),
+    );
   } catch (error) {
     if (isEmailNotConnectedError(error)) {
       throw new ReminderMutationError(EMAIL_NOT_CONNECTED_MESSAGE, 503);
@@ -789,7 +837,7 @@ export async function sendManualEnvelopeNudge(
     }
 
     try {
-      await deliverReminder(persisted, "manual", database, service);
+      await deliverReminder(persisted, "manual", database, service, branding);
       reminded.push(persisted);
     } catch (error) {
       // Put back as it was by deliverReminder. The others still go, and
@@ -861,8 +909,14 @@ export async function sendAutomaticEnvelopeReminder(
 
   for (const target of targets) {
     let persisted: PersistedReminder;
+    let service: EmailService;
+    let branding: Branding;
 
     try {
+      service = emailService ?? createEmailService();
+      branding = buildBranding(
+        resolveSettings(await readStoredSettings(database)),
+      );
       persisted = await persistReminder(
         envelopeId,
         { kind: "automatic" },
@@ -878,12 +932,7 @@ export async function sendAutomaticEnvelopeReminder(
       throw error;
     }
 
-    await deliverReminder(
-      persisted,
-      "automatic",
-      database,
-      emailService ?? createEmailService(),
-    );
+    await deliverReminder(persisted, "automatic", database, service, branding);
 
     sent = true;
   }

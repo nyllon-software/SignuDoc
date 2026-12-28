@@ -17,8 +17,12 @@ export type SignatureModeTabsPrimitives = {
   Trigger: ComponentType<ComponentProps<typeof TabsPrimitive.Trigger>>;
 };
 
+export type SignatureModeTabsLabels = Record<SignatureMode, string>;
+
 export type SignatureModeTabsProps = {
   drawnPanel: ReactNode;
+  /** The tab names, in the signer's language. English by default. */
+  labels?: SignatureModeTabsLabels;
   mode: SignatureMode;
   onModeChange: (mode: SignatureMode) => void;
   primitives?: SignatureModeTabsPrimitives;
@@ -35,6 +39,13 @@ const defaultPrimitives: SignatureModeTabsPrimitives = {
   Trigger: TabsPrimitive.Trigger,
 };
 
+const defaultLabels: SignatureModeTabsLabels = {
+  drawn: "Draw",
+  saved: "Saved",
+  typed: "Type",
+  uploaded: "Upload",
+};
+
 const triggerClassName =
   "segmented-item h-auto min-h-10 flex-1 data-active:bg-white data-active:text-(--fg) data-active:shadow-[0_1px_3px_rgba(28,29,43,0.12)] after:hidden";
 
@@ -47,6 +58,7 @@ type Panel = {
 
 export function SignatureModeTabs({
   drawnPanel,
+  labels = defaultLabels,
   mode,
   onModeChange,
   primitives = defaultPrimitives,
@@ -57,13 +69,13 @@ export function SignatureModeTabs({
   const panels: Panel[] = [
     {
       className: "min-w-0 space-y-4",
-      label: "Type",
+      label: labels.typed,
       node: typedPanel,
       value: "typed",
     },
     {
       className: "well min-w-0 p-3",
-      label: "Draw",
+      label: labels.drawn,
       node: drawnPanel,
       value: "drawn",
     },
@@ -72,7 +84,7 @@ export function SignatureModeTabs({
   if (uploadedPanel !== undefined) {
     panels.push({
       className: "well min-w-0 space-y-3 p-3",
-      label: "Upload",
+      label: labels.uploaded,
       node: uploadedPanel,
       value: "uploaded",
     });
@@ -81,7 +93,7 @@ export function SignatureModeTabs({
   if (savedPanel !== undefined) {
     panels.push({
       className: "well min-w-0 space-y-3 p-3",
-      label: "Saved",
+      label: labels.saved,
       node: savedPanel,
       value: "saved",
     });

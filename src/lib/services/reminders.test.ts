@@ -263,6 +263,12 @@ test("premature manual reminder returns 429 with UTC availability message matchi
         return queryResult([]);
       }
 
+      // The envelope page reads the install's signer language (#259); no
+      // stored settings means the defaults.
+      if (normalized.includes("from public.app_settings")) {
+        return queryResult([]);
+      }
+
       throw new Error(`Unexpected SQL: ${normalized}`);
     };
 

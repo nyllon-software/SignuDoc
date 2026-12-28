@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { SIGNER_LANGUAGES, t } from "./i18n.ts";
 import {
   buildSignerPrivacyNotice,
   buildSignerPrivacyProcessorsText,
   resolveSignerPrivacyDeployment,
   resolveSignerPrivacyPage,
+  signerPrivacyOrganization,
+  signerPrivacyRecipientsText,
   type SignerPrivacySettings,
 } from "./signer-privacy.ts";
 
@@ -382,4 +385,82 @@ test("an Azure install that sends through SMTP names neither Resend nor Vercel",
   assert.match(text, /Microsoft Azure storage/);
   assert.match(text, /its email provider/);
   assert.doesNotMatch(text, /Resend|Vercel/);
+});
+
+test("the translated notice names the email and storage providers in use, in every language", () => {
+  for (const locale of SIGNER_LANGUAGES) {
+    for (const hosting of ["self-hosted", "vercel"] as const) {
+      for (const storage of ["azure", "blob", "local"] as const) {
+        for (const email of [undefined, "smtp"] as const) {
+          const text = signerPrivacyRecipientsText(locale, "Acme Documents", {
+            ...(email ? { email } : {}),
+            hosting,
+            storage,
+          });
+          const label = [locale, hosting, storage, email].join(" ");
+
+          assert.match(text, /Acme Documents/, label);
+          assert.doesNotMatch(text, /[{}]/, label);
+          assert.equal(text.includes("Resend"), email !== "smtp", label);
+          assert.equal(
+            text.includes("Microsoft Azure"),
+            hosting === "self-hosted" && storage === "azure",
+            label,
+          );
+          assert.equal(text.includes("Vercel Blob"), storage === "blob", label);
+        }
+      }
+    }
+  }
+});
+
+test("the English translated notice matches the built-in text for a Vercel install", () => {
+  for (const deployment of [
+    { hosting: "vercel", storage: "blob" },
+    { email: "smtp", hosting: "vercel", storage: "azure" },
+  ] as const) {
+    assert.equal(
+      signerPrivacyRecipientsText("en", "Acme Documents", deployment),
+      buildSignerPrivacyProcessorsText("Acme Documents", deployment),
+    );
+  }
+});
+
+test("an unnamed organization is capitalized only at the start of a sentence, in every language", () => {
+  for (const locale of SIGNER_LANGUAGES) {
+    const { inSentence, sentenceStart } = signerPrivacyOrganization(
+      locale,
+      "  ",
+    );
+
+    assert.notEqual(inSentence, sentenceStart);
+    assert.equal(inSentence.toLowerCase(), sentenceStart.toLowerCase());
+
+    const texts = [
+      t(locale, "privacy.intro", { organization: sentenceStart }),
+      t(locale, "privacy.responsible.body", { organization: sentenceStart }),
+      t(locale, "privacy.rights.body", { organization: inSentence }),
+      ...(["self-hosted", "vercel"] as const).flatMap((hosting) =>
+        (["azure", "blob", "local"] as const).map((storage) =>
+          signerPrivacyRecipientsText(locale, null, { hosting, storage }),
+        ),
+      ),
+    ];
+
+    for (const text of texts) {
+      const at = text.toLowerCase().indexOf(inSentence);
+      const startsSentence = at === 0 || text.slice(0, at).endsWith(". ");
+
+      assert.notEqual(at, -1, text);
+      assert.ok(
+        text.startsWith(startsSentence ? sentenceStart : inSentence, at),
+        text,
+      );
+    }
+  }
+
+  assert.deepEqual(signerPrivacyOrganization("en", " Acme Documents "), {
+    inSentence: "Acme Documents",
+    sentenceStart: "Acme Documents",
+  });
 });

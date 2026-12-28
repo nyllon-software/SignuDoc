@@ -1,5 +1,6 @@
 import { type Branding } from "../branding.ts";
 import { formatDeadline } from "../envelope-deadline.ts";
+import { type SignerLocale, t } from "../i18n.ts";
 import { escapeHtml } from "../utils/html.ts";
 import { withUserEmailLegalFooter } from "./email-legal-footer.ts";
 import { type TransactionalEmailMessage } from "./email.ts";
@@ -16,6 +17,8 @@ type SigningInvitationEmailInput = {
   part11?: boolean;
   /** An approver is asked to approve, not to sign. A signer by default. */
   role?: "approver" | "signer";
+  /** The signer's language, fixed when sent. */
+  locale: SignerLocale;
   senderName: string;
   /**
    * Another signer of the envelope has the same email address, such as a
@@ -31,9 +34,12 @@ type SigningInvitationEmailInput = {
 /** "This request expires on …", or nothing for an envelope with no deadline. */
 export function buildDeadlineLine(
   expiresAt: number | null | undefined,
+  locale: SignerLocale = "en",
 ): string | null {
   return typeof expiresAt === "number"
-    ? `This request expires on ${formatDeadline(expiresAt)}.`
+    ? t(locale, "email.deadlineLine", {
+        date: formatDeadline(expiresAt, locale),
+      })
     : null;
 }
 
@@ -64,10 +70,17 @@ export function buildAccountLine(
   productName: string,
   accountLine: string,
   part11 = false,
+  locale: SignerLocale = "en",
 ): string {
+  const approving = accountLine === "approve";
+
   return part11
-    ? `You will be asked for the email address and password of your own ${productName} account to ${accountLine}.`
-    : `You do not need a ${productName} account to ${accountLine}.`;
+    ? t(locale, approving ? "approval.part11Account" : "email.part11Account", {
+        product: productName,
+      })
+    : t(locale, approving ? "approval.noAccount" : "email.noAccount", {
+        product: productName,
+      });
 }
 
 /**
@@ -78,65 +91,96 @@ export function subjectForSigner(
   subject: string,
   signerName: string,
   sharedAddress = false,
+  locale: SignerLocale = "en",
 ): string {
-  return sharedAddress ? `For ${signerName}: ${subject}` : subject;
+  return sharedAddress
+    ? t(locale, "email.subjectForSigner", { name: signerName, subject })
+    : subject;
 }
 
 /** Tells people who share an address which link is whose, or nothing. */
 export function buildSharedAddressLine(
   signerName: string,
   sharedAddress = false,
+  locale: SignerLocale = "en",
 ): string | null {
   return sharedAddress
-    ? `This link is for ${signerName} only. Anyone else who shares this email address gets their own link.`
+    ? t(locale, "email.sharedAddressLine", { name: signerName })
     : null;
 }
 
 export function buildSigningInvitationEmail(
   input: SigningInvitationEmailInput,
 ): TransactionalEmailMessage {
+  const { locale } = input;
   const { productName } = input.branding;
   const action = describeRequestedAction(input.role);
+  const greeting = t(locale, "email.greeting", { name: input.signerName });
+  const sentLine = t(locale, "email.invitation.sent", {
+    sender: input.senderName,
+    title: input.envelopeTitle,
+    product: productName,
+  });
   const subject = subjectForSigner(
-    `${input.senderName} requested your ${action.noun} on "${input.envelopeTitle}"`,
+    t(
+      locale,
+      input.role === "approver"
+        ? "approval.invitation.subject"
+        : "email.invitation.subject",
+      {
+        sender: input.senderName,
+        title: input.envelopeTitle,
+      },
+    ),
     input.signerName,
     input.sharedAddress,
+    locale,
   );
   const sharedAddressLine = buildSharedAddressLine(
     input.signerName,
     input.sharedAddress,
+    locale,
   );
-  const deadlineLine = buildDeadlineLine(input.expiresAt);
+  const deadlineLine = buildDeadlineLine(input.expiresAt, locale);
+  const cta = t(
+    locale,
+    input.role === "approver" ? "approval.cta" : "email.cta",
+  );
   const accountLine = buildAccountLine(
     productName,
     action.accountLine,
     input.part11,
+    locale,
   );
+  const newestLink = t(locale, "email.newestLink");
   const textBody = [
-    `Hi ${input.signerName},`,
+    greeting,
     "",
-    `${input.senderName} sent you "${input.envelopeTitle}" through ${productName}.`,
+    sentLine,
     "",
-    `${action.linkText} here:`,
+    t(locale, input.role === "approver" ? "approval.ctaText" : "email.ctaText"),
     input.signingUrl,
     ...(sharedAddressLine ? ["", sharedAddressLine] : []),
     ...(deadlineLine ? ["", deadlineLine] : []),
     "",
     accountLine,
-    "If you receive a newer invitation or reminder link, use the newest one.",
+    newestLink,
   ].join("\n");
   const htmlBody = [
-    `<p>Hi ${escapeHtml(input.signerName)},</p>`,
-    `<p>${escapeHtml(input.senderName)} sent you &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; through ${escapeHtml(productName)}.</p>`,
-    `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
+    `<p>${escapeHtml(greeting)}</p>`,
+    locale === "en"
+      ? `<p>${escapeHtml(input.senderName)} sent you &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; through ${escapeHtml(productName)}.</p>`
+      : `<p>${escapeHtml(sentLine)}</p>`,
+    `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(cta)}</a></p>`,
     sharedAddressLine ? `<p>${escapeHtml(sharedAddressLine)}</p>` : "",
     deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",
     `<p>${escapeHtml(accountLine)}</p>`,
-    "<p>If you receive a newer invitation or reminder link, use the newest one.</p>",
+    `<p>${escapeHtml(newestLink)}</p>`,
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
       htmlBody,
+      locale,
       textBody,
     },
     input.branding,

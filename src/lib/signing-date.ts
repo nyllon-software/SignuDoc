@@ -1,5 +1,7 @@
 // What a date field stamps: the day, the time, or both, in the signer's own
-// time zone at the moment they sign.
+// time zone at the moment they sign, written in the signer's language.
+
+import { dateLocale, type SignerLocale } from "./i18n.ts";
 
 export const dateFormats = ["date", "date_time", "time"] as const;
 
@@ -33,9 +35,10 @@ export function formatSigningDate(
   epochMilliseconds: number,
   timezoneOffsetMinutes: number,
   format: DateFormat = "date",
+  locale: SignerLocale = "en",
 ): string {
   const local = new Date(epochMilliseconds - timezoneOffsetMinutes * 60_000);
-  const day = new Intl.DateTimeFormat("en-US", {
+  const day = new Intl.DateTimeFormat(dateLocale(locale), {
     day: "numeric",
     month: "long",
     timeZone: "UTC",
@@ -43,8 +46,14 @@ export function formatSigningDate(
   }).format(local);
   // Built by hand: Intl puts a narrow no-break space before "AM", which not
   // every font in a PDF can draw.
+  // English uses a 12-hour clock; the other signer languages use 24 hours.
   const hours = local.getUTCHours();
-  const time = `${String(((hours + 11) % 12) + 1)}:${String(local.getUTCMinutes()).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"} (${describeOffset(timezoneOffsetMinutes)})`;
+  const minutes = String(local.getUTCMinutes()).padStart(2, "0");
+  const clock =
+    locale === "en"
+      ? `${String(((hours + 11) % 12) + 1)}:${minutes} ${hours < 12 ? "AM" : "PM"}`
+      : `${String(hours).padStart(2, "0")}:${minutes}`;
+  const time = `${clock} (${describeOffset(timezoneOffsetMinutes)})`;
 
   if (format === "time") {
     return time;
