@@ -13,6 +13,7 @@ import {
   judgeCheckboxGroups,
   judgeRadioGroups,
   selectionBounds,
+  blockNameDraftText,
   labelTextToShow,
   MAX_FIELD_OPTIONS,
   NUMBER_ENTRY_MESSAGE,
@@ -417,4 +418,24 @@ test("checkbox groups are judged a group at a time, against their rules", () => 
     }),
     "Tick exactly 2 boxes in each checkbox group.",
   );
+});
+
+test("a block name draft is dropped once the field is in another block", () => {
+  const inBlock = (executionOption: string, executionChoiceId = "choice") => ({
+    executionChoiceId,
+    executionOption,
+  });
+  // "A" typed over "B" is taken, so "B" stays saved and "A" stays in the box.
+  const refused = { choiceId: "choice", option: "B", text: "A" };
+
+  assert.equal(blockNameDraftText(null, inBlock("A")), "A");
+  assert.equal(blockNameDraftText(refused, inBlock("B")), "A");
+  assert.equal(blockNameDraftText(refused, inBlock("C")), "C");
+  assert.equal(blockNameDraftText(refused, inBlock("B", "other")), "B");
+  assert.equal(blockNameDraftText(refused, {}), "");
+  // A saved name keeps the trailing space being typed, until the field moves.
+  const saved = { choiceId: "choice", option: "A", text: "A " };
+
+  assert.equal(blockNameDraftText(saved, inBlock("A")), "A ");
+  assert.equal(blockNameDraftText(saved, inBlock("B")), "B");
 });

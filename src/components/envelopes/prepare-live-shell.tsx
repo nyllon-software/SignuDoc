@@ -34,7 +34,9 @@ import {
   type ExecutionChoice,
   findChoiceFieldProblem,
   isGroupedCheckbox,
+  blockNameDraftText,
   labelTextToShow,
+  type BlockNameDraft,
   listExecutionChoices,
   MAX_CHECKBOX_GROUP_BOXES,
   MAX_EXECUTION_OPTION_LENGTH,
@@ -1911,9 +1913,11 @@ function FieldEditor({
   // would lose a trailing space or an empty line in mid-thought. The editor
   // is keyed by field, so these start again for each one.
   const [labelDraft, setLabelDraft] = useState(field.label ?? "");
-  const [blockNameDraft, setBlockNameDraft] = useState(
-    field.executionOption ?? "",
+  const [blockNameDraft, setBlockNameDraft] = useState<BlockNameDraft | null>(
+    null,
   );
+  // Moving the field to another block leaves the draft behind.
+  const typedBlockName = blockNameDraftText(blockNameDraft, field);
   const [optionsDraft, setOptionsDraft] = useState(
     (field.options ?? []).join("\n"),
   );
@@ -1939,10 +1943,10 @@ function FieldEditor({
       )
     );
   };
-  const draftBlockNameTaken = blockNameTaken(blockNameDraft);
+  const draftBlockNameTaken = blockNameTaken(typedBlockName);
   const shownBlockName = draftBlockNameTaken
-    ? blockNameDraft
-    : labelTextToShow(blockNameDraft, field.executionOption);
+    ? typedBlockName
+    : labelTextToShow(typedBlockName, field.executionOption);
   const shownOptions = optionsTextToShow(optionsDraft, field.options);
   // For the same reason its inputs cannot share fixed ids.
   const editorId = useId();
@@ -2305,15 +2309,20 @@ function FieldEditor({
                 maxLength={MAX_EXECUTION_OPTION_LENGTH}
                 onBlur={() => {
                   if (draftBlockNameTaken) {
-                    setBlockNameDraft(field.executionOption ?? "");
+                    setBlockNameDraft(null);
                   }
                 }}
                 onChange={(event) => {
-                  setBlockNameDraft(event.target.value);
-
                   const name = toWellFormedText(event.target.value).trim();
+                  const canRename = name !== "" && !blockNameTaken(name);
 
-                  if (name && !blockNameTaken(name)) {
+                  setBlockNameDraft({
+                    choiceId: field.executionChoiceId,
+                    option: canRename ? name : field.executionOption,
+                    text: event.target.value,
+                  });
+
+                  if (canRename) {
                     onRenameExecutionBlock(name);
                   }
                 }}

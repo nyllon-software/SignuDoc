@@ -746,3 +746,26 @@ export function findExecutionChoiceProblem(
 
   return null;
 }
+
+/** What was typed as a block's name, and the block it was typed for. */
+export type BlockNameDraft = {
+  choiceId: string | undefined;
+  /** The block's saved name once the typing was handled. */
+  option: string | undefined;
+  text: string;
+};
+
+/**
+ * The text a block name box works from: what was typed while the field is
+ * still in the block it was typed for, otherwise the block's saved name.
+ */
+export function blockNameDraftText(
+  draft: BlockNameDraft | null,
+  field: { executionChoiceId?: string; executionOption?: string },
+): string {
+  return draft &&
+    draft.choiceId === field.executionChoiceId &&
+    draft.option === field.executionOption
+    ? draft.text
+    : (field.executionOption ?? "");
+}
