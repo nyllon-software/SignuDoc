@@ -614,6 +614,8 @@ export async function saveEnvelopeAsTemplate(
         ? [
             {
               dateFormat: field.dateFormat,
+              executionChoiceId: field.executionChoiceId,
+              executionOption: field.executionOption,
               groupId: field.groupId,
               height: field.height,
               label: field.label,
