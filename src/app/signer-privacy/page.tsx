@@ -13,6 +13,7 @@ import {
 } from "@/lib/settings";
 import {
   resolveSignerPrivacyPage,
+  signerPrivacyOrganization,
   signerPrivacyRecipientsText,
 } from "@/lib/signer-privacy";
 import { isHostedMode } from "@/lib/utils/env";
@@ -63,9 +64,10 @@ export default async function SignerPrivacyPage(props: PrivacyProps) {
 
   const { notice } = resolved;
   const locale = await privacyLocale(props);
-  const organization =
-    settings.organizationName?.trim() ||
-    t(locale, "privacy.fallbackOrganization");
+  const { inSentence, sentenceStart } = signerPrivacyOrganization(
+    locale,
+    settings.organizationName,
+  );
   const contact = notice.contact;
   const retention = settings.retentionDays
     ? t(locale, "privacy.retention.days", { days: settings.retentionDays })
@@ -74,7 +76,7 @@ export default async function SignerPrivacyPage(props: PrivacyProps) {
   return (
     <PublicDocumentShell
       locale={locale}
-      description={t(locale, "privacy.intro", { organization })}
+      description={t(locale, "privacy.intro", { organization: sentenceStart })}
       lastUpdated="2026-11-13"
       title={t(locale, "privacy.title")}
     >
@@ -83,7 +85,9 @@ export default async function SignerPrivacyPage(props: PrivacyProps) {
           {t(locale, "privacy.responsible.heading")}
         </h2>
         <p>
-          {t(locale, "privacy.responsible.body", { organization })}{" "}
+          {t(locale, "privacy.responsible.body", {
+            organization: sentenceStart,
+          })}{" "}
           {contact ? (
             <>
               {t(locale, "privacy.responsible.contactLead")}{" "}
@@ -122,7 +126,11 @@ export default async function SignerPrivacyPage(props: PrivacyProps) {
           {t(locale, "privacy.recipients.heading")}
         </h2>
         <p>
-          {signerPrivacyRecipientsText(locale, organization, notice.deployment)}
+          {signerPrivacyRecipientsText(
+            locale,
+            settings.organizationName,
+            notice.deployment,
+          )}
         </p>
       </section>
 
@@ -142,7 +150,7 @@ export default async function SignerPrivacyPage(props: PrivacyProps) {
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
           {t(locale, "privacy.rights.heading")}
         </h2>
-        <p>{t(locale, "privacy.rights.body", { organization })}</p>
+        <p>{t(locale, "privacy.rights.body", { organization: inSentence })}</p>
       </section>
     </PublicDocumentShell>
   );

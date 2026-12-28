@@ -483,6 +483,8 @@ export const en = {
   "privacy.description":
     "How your information is used when you sign a document here.",
   "privacy.fallbackOrganization": "The organization that runs this site",
+  "privacy.fallbackOrganizationInSentence":
+    "the organization that runs this site",
   "privacy.intro":
     "{organization} uses this site to send documents for electronic signature. This notice says what is collected about you when you sign, why, and what you can do about it.",
   "privacy.recipients.vercelBlob":
@@ -1045,6 +1047,8 @@ export const es: Partial<Record<SignerMessageKey, Message>> = {
   "privacy.description":
     "Cómo se usa su información cuando firma un documento aquí.",
   "privacy.fallbackOrganization": "La organización que administra este sitio",
+  "privacy.fallbackOrganizationInSentence":
+    "la organización que administra este sitio",
   "privacy.intro":
     "{organization} usa este sitio para enviar documentos para firma electrónica. Este aviso indica qué se recopila sobre usted cuando firma, con qué fin y qué puede hacer al respecto.",
   "privacy.recipients.vercelBlob":

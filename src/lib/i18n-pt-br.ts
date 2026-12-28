@@ -489,6 +489,7 @@ export const ptBR: Partial<Record<SignerMessageKey, Message>> = {
   "privacy.description":
     "Como suas informações são usadas quando você assina um documento aqui.",
   "privacy.fallbackOrganization": "A organização que opera este site",
+  "privacy.fallbackOrganizationInSentence": "a organização que opera este site",
   "privacy.intro":
     "{organization} usa este site para enviar documentos para assinatura eletrônica. Este aviso informa o que é coletado sobre você quando você assina, por que, e o que você pode fazer a respeito.",
   "privacy.recipients.vercelBlob":
@@ -519,7 +520,7 @@ export const ptBR: Partial<Record<SignerMessageKey, Message>> = {
   "privacy.retention.untilDeleted":
     "Documentos concluídos e suas trilhas de auditoria são mantidos até que a organização os exclua, pois são prova de um acordo e muitos devem, por lei, ser guardados por anos.",
   "privacy.rights.body":
-    "Você pode pedir a {organization} uma cópia das suas informações, a correção delas, a limitação ou a oposição ao seu uso, ou a sua eliminação. Um registro assinado pode ser mantido apesar de um pedido de eliminação enquanto for necessário como prova ou por lei (Artigo 17(3) do GDPR). Você também pode apresentar uma reclamação à autoridade de proteção de dados do lugar onde mora ou trabalha.",
+    "Você pode solicitar, entrando em contato com {organization}, uma cópia das suas informações, a correção delas, a limitação ou a oposição ao seu uso, ou a sua eliminação. Um registro assinado pode ser mantido apesar de um pedido de eliminação enquanto for necessário como prova ou por lei (Artigo 17(3) do GDPR). Você também pode apresentar uma reclamação à autoridade de proteção de dados do lugar onde mora ou trabalha.",
   "privacy.rights.heading": "Seus direitos",
   "privacy.title": "Aviso de privacidade para signatários",
   "providerProblem.cancelled":

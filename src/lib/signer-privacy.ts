@@ -128,14 +128,34 @@ export function buildSignerPrivacyProcessorsText(
 }
 
 /**
+ * How the translated notice refers to the organization: its name, or a
+ * description that is capitalized only where it starts a sentence.
+ */
+export function signerPrivacyOrganization(
+  locale: SignerLocale,
+  organizationName: string | null | undefined,
+): { inSentence: string; sentenceStart: string } {
+  const name = organizationName?.trim();
+
+  return {
+    inSentence: name || t(locale, "privacy.fallbackOrganizationInSentence"),
+    sentenceStart: name || t(locale, "privacy.fallbackOrganization"),
+  };
+}
+
+/**
  * The same paragraph in the signer's language. It names the email and storage
  * providers this deployment uses, as buildSignerPrivacyProcessorsText does.
  */
 export function signerPrivacyRecipientsText(
   locale: SignerLocale,
-  organization: string,
+  organizationName: string | null | undefined,
   { email, hosting, storage }: SignerPrivacyDeployment,
 ): string {
+  const { inSentence, sentenceStart } = signerPrivacyOrganization(
+    locale,
+    organizationName,
+  );
   const selfHostedKeys = {
     azure: "privacy.recipients.selfHostedAzure",
     blob: "privacy.recipients.selfHostedBlob",
@@ -155,7 +175,8 @@ export function signerPrivacyRecipientsText(
         ? "privacy.recipients.emailOwn"
         : "privacy.recipients.emailResend",
     ),
-    organization,
+    // The self-hosted texts start a sentence with the organization.
+    organization: hosting === "self-hosted" ? sentenceStart : inSentence,
   });
 }
 

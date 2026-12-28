@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SIGNER_LANGUAGES } from "./i18n.ts";
+import { SIGNER_LANGUAGES, t } from "./i18n.ts";
 import {
   buildSignerPrivacyNotice,
   buildSignerPrivacyProcessorsText,
   resolveSignerPrivacyDeployment,
   resolveSignerPrivacyPage,
+  signerPrivacyOrganization,
   signerPrivacyRecipientsText,
   type SignerPrivacySettings,
 } from "./signer-privacy.ts";
@@ -423,4 +424,43 @@ test("the English translated notice matches the built-in text for a Vercel insta
       buildSignerPrivacyProcessorsText("Acme Documents", deployment),
     );
   }
+});
+
+test("an unnamed organization is capitalized only at the start of a sentence, in every language", () => {
+  for (const locale of SIGNER_LANGUAGES) {
+    const { inSentence, sentenceStart } = signerPrivacyOrganization(
+      locale,
+      "  ",
+    );
+
+    assert.notEqual(inSentence, sentenceStart);
+    assert.equal(inSentence.toLowerCase(), sentenceStart.toLowerCase());
+
+    const texts = [
+      t(locale, "privacy.intro", { organization: sentenceStart }),
+      t(locale, "privacy.responsible.body", { organization: sentenceStart }),
+      t(locale, "privacy.rights.body", { organization: inSentence }),
+      ...(["self-hosted", "vercel"] as const).flatMap((hosting) =>
+        (["azure", "blob", "local"] as const).map((storage) =>
+          signerPrivacyRecipientsText(locale, null, { hosting, storage }),
+        ),
+      ),
+    ];
+
+    for (const text of texts) {
+      const at = text.toLowerCase().indexOf(inSentence);
+      const startsSentence = at === 0 || text.slice(0, at).endsWith(". ");
+
+      assert.notEqual(at, -1, text);
+      assert.ok(
+        text.startsWith(startsSentence ? sentenceStart : inSentence, at),
+        text,
+      );
+    }
+  }
+
+  assert.deepEqual(signerPrivacyOrganization("en", " Acme Documents "), {
+    inSentence: "Acme Documents",
+    sentenceStart: "Acme Documents",
+  });
 });
