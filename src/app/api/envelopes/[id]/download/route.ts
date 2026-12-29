@@ -20,10 +20,13 @@ type EnvelopeDownloadRouteContext = {
   }>;
 };
 
-function getDownloadType(request: Request) {
+function getDownloadParams(request: Request) {
   const requestUrl = new URL(request.url);
 
-  return requestUrl.searchParams.get("type");
+  return {
+    type: requestUrl.searchParams.get("type"),
+    view: requestUrl.searchParams.get("view") ?? undefined,
+  };
 }
 
 export async function GET(
@@ -40,9 +43,9 @@ export async function GET(
   const { id } = await context.params;
 
   try {
-    const { type } = downloadRequestSchema.parse({
-      type: getDownloadType(request),
-    });
+    const { type, view } = downloadRequestSchema.parse(
+      getDownloadParams(request),
+    );
     // Its sender's, or, once sent, a teammate's or any administrator's.
     const access = await resolveEnvelopeViewerAccess(
       session.user.id,
@@ -78,7 +81,12 @@ export async function GET(
       });
     }
 
-    return await createDownloadResponse(download);
+    // Viewing is the same file access as downloading, so it goes through
+    // the same session, access and audit checks above; only the
+    // disposition changes, letting the browser open the PDF in a tab.
+    return await createDownloadResponse(download, {
+      disposition: view ? "inline" : "attachment",
+    });
   } catch (error) {
     if (error instanceof ZodError) {
       const issue = error.issues[0];

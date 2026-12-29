@@ -301,6 +301,12 @@ export function EnvelopeDetailShell({
     new Set(activeRecord.signers.map(stepOf)).size <
     activeRecord.signers.length;
 
+  // The same download endpoint with view=1, so the signed PDF or the
+  // certificate opens in a new tab instead of saving to Downloads.
+  function downloadViewUrl(fileType: DownloadFileType) {
+    return `/api/envelopes/${encodeURIComponent(envelopeId)}/download?type=${fileType}&view=1`;
+  }
+
   function handleDownload(fileType: DownloadFileType) {
     // This starts a file download from an API route, not a page navigation.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -707,10 +713,34 @@ export function EnvelopeDetailShell({
             {activeRecord.status === "completed" ? (
               <>
                 <ShellButton
+                  href={downloadViewUrl("evidence")}
+                  inNewTab
+                  variant="secondary"
+                >
+                  <FileTextIcon
+                    aria-hidden="true"
+                    className="size-[1.125rem]"
+                    strokeWidth={2.2}
+                  />
+                  View certificate
+                </ShellButton>
+                <ShellButton
                   onClick={() => handleDownload("evidence")}
                   variant="secondary"
                 >
                   Download certificate
+                </ShellButton>
+                <ShellButton
+                  href={downloadViewUrl("signed")}
+                  inNewTab
+                  variant="secondary"
+                >
+                  <FileTextIcon
+                    aria-hidden="true"
+                    className="size-[1.125rem]"
+                    strokeWidth={2.2}
+                  />
+                  View signed PDF
                 </ShellButton>
                 <ShellButton onClick={() => handleDownload("signed")}>
                   <DownloadIcon
@@ -725,12 +755,26 @@ export function EnvelopeDetailShell({
 
             {activeRecord.status === "declined" ||
             activeRecord.status === "voided" ? (
-              <ShellButton
-                onClick={() => handleDownload("evidence")}
-                variant="secondary"
-              >
-                Download certificate
-              </ShellButton>
+              <>
+                <ShellButton
+                  href={downloadViewUrl("evidence")}
+                  inNewTab
+                  variant="secondary"
+                >
+                  <FileTextIcon
+                    aria-hidden="true"
+                    className="size-[1.125rem]"
+                    strokeWidth={2.2}
+                  />
+                  View certificate
+                </ShellButton>
+                <ShellButton
+                  onClick={() => handleDownload("evidence")}
+                  variant="secondary"
+                >
+                  Download certificate
+                </ShellButton>
+              </>
             ) : null}
 
             {activeRecord.status !== "draft" ? (

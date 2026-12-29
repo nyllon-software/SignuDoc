@@ -113,6 +113,12 @@ export const envelopeListFiltersSchema = z.object({
 
 export const downloadRequestSchema = z.object({
   type: downloadFileTypeSchema,
+  // `view=1` serves the file inline so it opens in the browser instead of
+  // downloading; anything else is rejected rather than guessed at.
+  view: z
+    .enum(["0", "1"])
+    .optional()
+    .transform((value) => value === "1"),
 });
 
 export const envelopePageSchema = z.object({
