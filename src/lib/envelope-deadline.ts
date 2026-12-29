@@ -1,4 +1,9 @@
 import {
+  DEFAULT_DATE_STYLE,
+  dateLocale,
+  type DateStyle,
+} from "./date-style.ts";
+import {
   DEFAULT_ENVELOPE_DEADLINE_DAYS,
   MAX_ENVELOPE_DEADLINE_DAYS,
   SIGNING_LINK_TTL_SECONDS,
@@ -93,18 +98,23 @@ export function nextSignerLinkExpiresAt(
     : turnStartsAt + SIGNING_LINK_TTL_SECONDS;
 }
 
-const deadlineFormatter = new Intl.DateTimeFormat("en-US", {
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  month: "long",
-  timeZone: "UTC",
-  year: "numeric",
-});
-
-/** "December 12, 2026 at 9:20 PM UTC" */
-export function formatDeadline(unixTimestamp: number): string {
-  return `${deadlineFormatter
+/**
+ * "December 12, 2026 at 9:20 PM UTC", or as the organization writes dates:
+ * "13 December 2026 at 8:20 am AEDT".
+ */
+export function formatDeadline(
+  unixTimestamp: number,
+  { order, timeZone }: DateStyle = DEFAULT_DATE_STYLE,
+): string {
+  return new Intl.DateTimeFormat(dateLocale(order), {
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    month: "long",
+    timeZone,
+    timeZoneName: "short",
+    year: "numeric",
+  })
     .format(new Date(unixTimestamp * 1000))
-    .replace(/[  ]/g, " ")} UTC`;
+    .replace(/[\u202f\u00a0]/g, " ");
 }

@@ -13,6 +13,7 @@ const stored: AppSettings = {
   brandColor: null,
   consentAtFinish: false,
   consentDisclosure: null,
+  dateOrder: "month_first",
   emailReadyAt: null,
   emailReadyVia: null,
   logoVersion: null,
@@ -28,6 +29,7 @@ const stored: AppSettings = {
   signupMode: "domains",
   supportAddress: "help@acme.com",
   termsUrl: "https://acme.com/terms",
+  timeZone: "UTC",
 };
 
 test("an install with no settings row behaves as it did before settings existed", () => {
@@ -82,6 +84,7 @@ test("a neutral install goes by the organization's name and links", () => {
   assert.deepEqual(buildBranding(resolveSettings(stored, {})), {
     brandColor: null,
     contactUrl: null,
+    dateStyle: { order: "month_first", timeZone: "UTC" },
     hosted: false,
     logoUrl: null,
     organizationName: "Acme Corp",

@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
+import { useBranding } from "@/components/layout/branding-provider";
 import { formatLocalTime, type LocalTimeFormat } from "@/lib/local-time";
 
 // The time zone can change while a page is open: a laptop taken somewhere
@@ -34,6 +35,7 @@ export function LocalTime({
   format?: LocalTimeFormat;
   timestamp: number;
 }) {
+  const { dateStyle } = useBranding();
   const timeZone = useSyncExternalStore(
     subscribe,
     browserTimeZone,
@@ -43,7 +45,7 @@ export function LocalTime({
 
   return (
     <time dateTime={iso} title={iso}>
-      {formatLocalTime(timestamp, format, timeZone)}
+      {formatLocalTime(timestamp, format, timeZone, dateStyle.order)}
     </time>
   );
 }

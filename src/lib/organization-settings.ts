@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { normalizeBrandColor } from "./brand-color.ts";
 import { buildBrandLogoPath } from "./branding.ts";
+import { DATE_ORDERS, isTimeZone, type DateOrder } from "./date-style.ts";
 import { getDb, type DbExecutor } from "./db/connection.ts";
 import {
   normalizeCustomDisclosure,
@@ -24,13 +25,15 @@ export type OrganizationSettingsField =
   | "brandColor"
   | "consentAtFinish"
   | "consentDisclosure"
+  | "dateOrder"
   | "organizationName"
   | "privacyUrl"
   | "retentionDays"
   | "senderAddress"
   | "signupMode"
   | "supportAddress"
-  | "termsUrl";
+  | "termsUrl"
+  | "timeZone";
 
 export class OrganizationSettingsError extends Error {
   readonly fieldErrors: Partial<Record<OrganizationSettingsField, string>>;
@@ -53,6 +56,8 @@ export type OrganizationSettingsView = {
   consentDisclosure: string;
   /** The built-in disclosure as a template, to start a custom one from. */
   defaultConsentDisclosure: string;
+  /** Whether dates are written with the day or the month first. */
+  dateOrder: DateOrder;
   hosted: boolean;
   /** Part 11 mode is on: the retention period cannot be set. */
   part11Mode: boolean;
@@ -74,6 +79,8 @@ export type OrganizationSettingsView = {
   supportAddress: string;
   supportAddressFromEnv: boolean;
   termsUrl: string;
+  /** The time zone deadlines in emails are written in. */
+  timeZone: string;
 };
 
 export function toOrganizationSettingsView(
@@ -85,6 +92,7 @@ export function toOrganizationSettingsView(
     consentAtFinish: settings.consentAtFinish,
     consentDisclosure: settings.consentDisclosure ?? "",
     defaultConsentDisclosure: standardDisclosureTemplate(),
+    dateOrder: settings.dateOrder,
     hosted: settings.hosted,
     logoUrl:
       settings.logoVersion === null
@@ -104,6 +112,7 @@ export function toOrganizationSettingsView(
     supportAddress: settings.supportAddress ?? "",
     supportAddressFromEnv: settings.supportAddressFromEnv,
     termsUrl: settings.termsUrl ?? "",
+    timeZone: settings.timeZone,
   };
 }
 
@@ -161,6 +170,8 @@ const organizationSettingsSchema = z.object({
   // The administrator agreed to the notice about changing the disclosure.
   // Needed only when the saved words change to words of their own.
   consentDisclosureAcknowledged: z.boolean().optional(),
+  // Left out means unchanged.
+  dateOrder: z.enum(DATE_ORDERS).optional(),
   organizationName: z.string().trim().min(1).max(120),
   privacyUrl: optionalWebUrl.default(null),
   retentionDays: z
@@ -174,6 +185,14 @@ const organizationSettingsSchema = z.object({
   signupMode: z.enum(SIGNUP_MODES),
   supportAddress: optionalEmail.default(null),
   termsUrl: optionalWebUrl.default(null),
+  // Left out means unchanged. Empty means UTC.
+  timeZone: z
+    .string()
+    .trim()
+    .max(64)
+    .transform((value) => value || "UTC")
+    .refine(isTimeZone)
+    .optional(),
 });
 
 const FIELD_MESSAGES: Record<OrganizationSettingsField, string> = {
@@ -181,6 +200,7 @@ const FIELD_MESSAGES: Record<OrganizationSettingsField, string> = {
   brandColor: "Enter a color as six letters and digits, such as #1a73e8",
   consentAtFinish: "Choose when signers agree",
   consentDisclosure: "Enter the words signers should read, or leave this empty",
+  dateOrder: "Choose how dates are written",
   organizationName: "Enter the name of your organization",
   privacyUrl: "Enter a full web address starting with https://",
   retentionDays: "Enter a number of days, 30 or more, or leave this empty",
@@ -188,6 +208,7 @@ const FIELD_MESSAGES: Record<OrganizationSettingsField, string> = {
   signupMode: "Choose who can create an account",
   supportAddress: "Enter an email address people can write to for help",
   termsUrl: "Enter a full web address starting with https://",
+  timeZone: "Enter a time zone such as Australia/Sydney, or UTC",
 };
 
 /**
@@ -218,8 +239,10 @@ function withoutLockedFields(
     delete input.brandColor;
     delete input.consentAtFinish;
     delete input.consentDisclosure;
+    delete input.dateOrder;
     delete input.privacyUrl;
     delete input.termsUrl;
+    delete input.timeZone;
   }
 
   return input;
@@ -340,8 +363,14 @@ export async function updateOrganizationSettings(
                     input.consentDisclosure,
                   ),
                 }),
+            ...(input.dateOrder === undefined
+              ? {}
+              : { dateOrder: input.dateOrder }),
             privacyUrl: input.privacyUrl,
             termsUrl: input.termsUrl,
+            ...(input.timeZone === undefined
+              ? {}
+              : { timeZone: input.timeZone }),
           }),
       ...(current.senderAddressFromEnv
         ? {}
@@ -359,6 +388,7 @@ const AUDITED_SETTINGS = [
   "brandColor",
   "consentAtFinish",
   "consentDisclosure",
+  "dateOrder",
   "organizationName",
   "privacyUrl",
   "retentionDays",
@@ -366,6 +396,7 @@ const AUDITED_SETTINGS = [
   "signupMode",
   "supportAddress",
   "termsUrl",
+  "timeZone",
 ] as const satisfies readonly (keyof AppSettings)[];
 
 /** What changed between two versions of the settings, for the audit trail. */

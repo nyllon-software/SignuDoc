@@ -17,6 +17,7 @@ const stored: AppSettings = {
   brandColor: null,
   consentAtFinish: false,
   consentDisclosure: null,
+  dateOrder: "month_first",
   emailReadyAt: null,
   emailReadyVia: null,
   logoVersion: null,
@@ -32,6 +33,7 @@ const stored: AppSettings = {
   signupMode: "domains",
   supportAddress: "help@acme.com",
   termsUrl: null,
+  timeZone: "UTC",
 };
 
 const storedRow = {
@@ -39,6 +41,8 @@ const storedRow = {
   brand_color: stored.brandColor,
   consent_at_finish: stored.consentAtFinish,
   consent_disclosure: stored.consentDisclosure,
+  date_order: stored.dateOrder,
+  time_zone: stored.timeZone,
   email_ready_at: stored.emailReadyAt,
   logo_hash: stored.logoVersion,
   organization_name: stored.organizationName,
@@ -511,4 +515,46 @@ test("a change to when signers agree is listed in the audit trail", () => {
   assert.deepEqual(diffSettings(stored, { ...stored, consentAtFinish: true }), {
     consentAtFinish: { from: false, to: true },
   });
+});
+
+test("dates are written month first and in UTC unless an administrator chooses otherwise", async () => {
+  const current = resolveSettings(stored, {});
+  const view = toOrganizationSettingsView(current);
+
+  assert.equal(view.dateOrder, "month_first");
+  assert.equal(view.timeZone, "UTC");
+
+  const changed = await updateOrganizationSettings(
+    { ...form, dateOrder: "day_first", timeZone: " Australia/Sydney " },
+    current,
+    fakeDatabase().database,
+  );
+
+  assert.equal(changed.dateOrder, "day_first");
+  assert.equal(changed.timeZone, "Australia/Sydney");
+  assert.deepEqual(diffSettings(stored, changed).timeZone, {
+    from: "UTC",
+    to: "Australia/Sydney",
+  });
+
+  await assert.rejects(
+    updateOrganizationSettings(
+      { ...form, timeZone: "Sydney time" },
+      current,
+      fakeDatabase().database,
+    ),
+    (error: unknown) =>
+      error instanceof OrganizationSettingsError &&
+      error.fieldErrors.timeZone !== undefined,
+  );
+});
+
+test("the hosted service writes dates one way", () => {
+  const settings = resolveSettings(
+    { ...stored, dateOrder: "day_first", timeZone: "Australia/Sydney" },
+    { HOSTED_MODE: "1" },
+  );
+
+  assert.equal(settings.dateOrder, "month_first");
+  assert.equal(settings.timeZone, "UTC");
 });

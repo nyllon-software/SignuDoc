@@ -1,4 +1,5 @@
 import { normalizeBrandColor } from "./brand-color.ts";
+import { DEFAULT_DATE_STYLE, type DateStyle } from "./date-style.ts";
 import type { ResolvedSettings } from "./settings.ts";
 
 // What an install calls itself.
@@ -37,6 +38,8 @@ export type Branding = {
   brandColor: string | null;
   /** Where "Contact" should point: a page on this site, or null. */
   contactUrl: string | null;
+  /** How dates are written in emails and on pages. */
+  dateStyle: DateStyle;
   hosted: boolean;
   /**
    * The install's logo, as a path on this site, or null when it has none.
@@ -58,6 +61,7 @@ export type Branding = {
 export const HOSTED_BRANDING: Branding = {
   brandColor: null,
   contactUrl: "/contact",
+  dateStyle: DEFAULT_DATE_STYLE,
   hosted: true,
   logoUrl: null,
   organizationName: null,
@@ -87,6 +91,7 @@ export function buildBranding(settings: ResolvedSettings): Branding {
   return {
     brandColor: normalizeBrandColor(settings.brandColor),
     contactUrl: null,
+    dateStyle: { order: settings.dateOrder, timeZone: settings.timeZone },
     hosted: false,
     logoUrl:
       settings.logoVersion === null

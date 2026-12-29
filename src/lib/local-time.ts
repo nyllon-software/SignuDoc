@@ -2,9 +2,11 @@
 //
 // The server does not know where the reader is, so a page is given the
 // moment itself and the browser writes it out (LocalTime, in
-// src/components/shared/local-time.tsx). Emails, signed PDFs, certificates
-// and exports keep UTC: one copy of each is read by people in different
-// places.
+// src/components/shared/local-time.tsx). Emails use the time zone set for the
+// organization. Certificates and exports keep UTC: one copy of each is read
+// by people in different places.
+
+import { dateLocale, type DateOrder } from "./date-style.ts";
 
 export type LocalTimeFormat =
   /** "December 18, 2026" */
@@ -43,12 +45,13 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 function formatterFor(
   format: LocalTimeFormat,
   timeZone: string,
+  order: DateOrder,
 ): Intl.DateTimeFormat {
-  const key = `${format} ${timeZone}`;
+  const key = `${format} ${timeZone} ${order}`;
   let formatter = formatters.get(key);
 
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
+    formatter = new Intl.DateTimeFormat(dateLocale(order), {
       ...FORMAT_OPTIONS[format],
       timeZone,
     });
@@ -67,9 +70,10 @@ export function formatLocalTime(
   unixTimestamp: number,
   format: LocalTimeFormat,
   timeZone: string,
+  order: DateOrder = "month_first",
 ): string {
   return (
-    formatterFor(format, timeZone)
+    formatterFor(format, timeZone, order)
       .format(new Date(unixTimestamp * 1000))
       // Some versions put a narrow no-break space before "PM".
       .replace(/[\u202f\u00a0]/g, " ")

@@ -1,3 +1,5 @@
+import { dateLocale, type DateOrder } from "./date-style.ts";
+
 // What a date field stamps: the day, the time, or both, in the signer's own
 // time zone at the moment they sign.
 
@@ -33,9 +35,10 @@ export function formatSigningDate(
   epochMilliseconds: number,
   timezoneOffsetMinutes: number,
   format: DateFormat = "date",
+  order: DateOrder = "month_first",
 ): string {
   const local = new Date(epochMilliseconds - timezoneOffsetMinutes * 60_000);
-  const day = new Intl.DateTimeFormat("en-US", {
+  const day = new Intl.DateTimeFormat(dateLocale(order), {
     day: "numeric",
     month: "long",
     timeZone: "UTC",

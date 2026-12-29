@@ -282,7 +282,10 @@ function buildReminderEmail(input: {
     input.signerName,
     input.sharedAddress,
   );
-  const deadlineLine = buildDeadlineLine(input.expiresAt);
+  const deadlineLine = buildDeadlineLine(
+    input.expiresAt,
+    input.branding.dateStyle,
+  );
   const accountLine = buildAccountLine(
     input.branding.productName,
     action.accountLine,

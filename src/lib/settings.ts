@@ -1,4 +1,5 @@
 import { buildBranding, type Branding } from "./branding.ts";
+import { DEFAULT_DATE_STYLE, type DateOrder } from "./date-style.ts";
 import {
   afterCommit,
   type DbExecutor,
@@ -80,6 +81,10 @@ export type AppSettings = {
   signupMode: SignupMode;
   supportAddress: string | null;
   termsUrl: string | null;
+  /** Whether dates are written with the day or the month first. */
+  dateOrder: DateOrder;
+  /** The time zone deadlines in emails are written in. */
+  timeZone: string;
 };
 
 /** What the app should use: the stored row with environment overrides applied. */
@@ -132,6 +137,8 @@ type AppSettingsRow = {
   signup_mode: SignupMode;
   support_address: string | null;
   terms_url: string | null;
+  date_order: DateOrder;
+  time_zone: string;
 };
 
 // The columns the settings table was created with, who may sign up among
@@ -161,6 +168,7 @@ const LATER_SETTINGS_COLUMNS = [
   ["consent_disclosure"], // 20261119130000_consent_disclosure
   ["consent_at_finish"], // 20261205120000_consent_at_finish
   ["email_ready_via"], // 20261207120000_email_ready_via
+  ["date_order", "time_zone"], // 20261229130000_date_style
 ] as const;
 
 type LaterSettingsColumn = (typeof LATER_SETTINGS_COLUMNS)[number][number];
@@ -202,6 +210,8 @@ const UNSET_SETTINGS: AppSettings = {
   signupMode: "open",
   supportAddress: null,
   termsUrl: null,
+  dateOrder: DEFAULT_DATE_STYLE.order,
+  timeZone: DEFAULT_DATE_STYLE.timeZone,
 };
 
 // Other instances pick up a change within this time; the instance that made
@@ -283,6 +293,8 @@ function mapSettingsRow(row: StoredSettingsRow): AppSettings {
     signupMode: row.signup_mode,
     supportAddress: row.support_address,
     termsUrl: row.terms_url,
+    dateOrder: row.date_order ?? DEFAULT_DATE_STYLE.order,
+    timeZone: row.time_zone ?? DEFAULT_DATE_STYLE.timeZone,
   };
 }
 
@@ -360,6 +372,8 @@ export function resolveSettings(
     consentAtFinish: hosted ? false : settings.consentAtFinish,
     consentDisclosure: hosted ? null : settings.consentDisclosure,
     hosted,
+    dateOrder: hosted ? DEFAULT_DATE_STYLE.order : settings.dateOrder,
+    timeZone: hosted ? DEFAULT_DATE_STYLE.timeZone : settings.timeZone,
     senderAddress: emailEnv.senderAddress ?? settings.senderAddress,
     senderAddressFromEnv: emailEnv.senderAddress !== undefined,
     supportAddress: emailEnv.supportAddress ?? settings.supportAddress,
@@ -457,10 +471,12 @@ async function saveSettingsLocked(
         consent_disclosure,
         consent_at_finish,
         email_ready_via,
+        date_order,
+        time_zone,
         created_at,
         updated_at
       )
-      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $18, $19, $10, $10)
+      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $10, $10)
       on conflict (id) do update set
         allowed_email_domains = excluded.allowed_email_domains,
         email_ready_at = excluded.email_ready_at,
@@ -480,6 +496,8 @@ async function saveSettingsLocked(
         consent_disclosure = excluded.consent_disclosure,
         consent_at_finish = excluded.consent_at_finish,
         email_ready_via = excluded.email_ready_via,
+        date_order = excluded.date_order,
+        time_zone = excluded.time_zone,
         updated_at = excluded.updated_at
       returning ${SETTINGS_COLUMNS}
     `,
@@ -503,6 +521,8 @@ async function saveSettingsLocked(
       next.consentDisclosure,
       next.consentAtFinish,
       next.emailReadyVia,
+      next.dateOrder,
+      next.timeZone,
     ],
   );
 

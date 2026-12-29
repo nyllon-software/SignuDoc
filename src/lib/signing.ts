@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
+import type { DateOrder } from "./date-style.ts";
 import {
   type SignedInAccount,
   saveSignature,
@@ -2514,6 +2515,7 @@ function buildSignerSubmission(
   context: SigningContext,
   parsedInput: SigningSubmission,
   submittedAt: number,
+  dateOrder: DateOrder,
 ) {
   const currentSignerId = context.signer.id;
 
@@ -2655,6 +2657,7 @@ function buildSignerSubmission(
           submittedAt * 1000,
           parsedInput.clientTimezoneOffsetMinutes,
           field.dateFormat,
+          dateOrder,
         ),
       });
       continue;
@@ -2951,7 +2954,12 @@ async function submitSigningOnce(
     currentSignerId,
     drawnSignatureUploads,
     fieldUpdates,
-  } = buildSignerSubmission(context, parsedInput, submittedAt);
+  } = buildSignerSubmission(
+    context,
+    parsedInput,
+    submittedAt,
+    (await getBranding()).dateStyle.order,
+  );
 
   await assertTypedValuesFitTheirFields(context, fieldUpdates);
   const presentedTokenHash = hashOpaqueToken(token);
@@ -3648,7 +3656,12 @@ export async function prepareSignerSubmission(
   }
 
   const { currentSignerId, drawnSignatureUploads, fieldUpdates } =
-    buildSignerSubmission(context, parsedInput, submittedAt);
+    buildSignerSubmission(
+      context,
+      parsedInput,
+      submittedAt,
+      (await getBranding()).dateStyle.order,
+    );
 
   await assertTypedValuesFitTheirFields(context, fieldUpdates);
 

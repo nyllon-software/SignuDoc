@@ -61,6 +61,7 @@ import {
   type FieldPlacement,
   type ReplaceFieldsResponse,
 } from "@/lib/schemas/field";
+import { useBranding } from "@/components/layout/branding-provider";
 import { CanvasShell } from "@/components/layout/canvas-shell";
 import { Button } from "@/components/ui/button";
 import {
@@ -1843,6 +1844,7 @@ function FieldEditor({
   onSignerChange,
   signers,
 }: FieldEditorProps) {
+  const { dateStyle } = useBranding();
   const tool = getFieldTool(field.type);
   const isCheckboxGroup = isGroupedCheckbox(field);
   // A checkbox group's rule says whether an answer is needed.
@@ -2116,6 +2118,7 @@ function FieldEditor({
                 Date.UTC(2026, 10, 19, 14, 30),
                 0,
                 field.dateFormat,
+                dateStyle.order,
               )}
             </p>
           </div>

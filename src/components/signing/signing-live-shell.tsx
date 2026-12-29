@@ -12,6 +12,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+import { useBranding } from "@/components/layout/branding-provider";
 import {
   PdfPageCanvas,
   type PdfPageRenderState,
@@ -695,6 +696,7 @@ export function SigningLiveShell({
   const showsTime = record.currentSignerFields.some(
     (field) => field.type === "date" && (field.dateFormat ?? "date") !== "date",
   );
+  const { dateStyle } = useBranding();
   const localDateLabels = Object.fromEntries(
     dateFormats.map((format) => [
       format,
@@ -702,6 +704,7 @@ export function SigningLiveShell({
         signingNow,
         new Date(signingNow).getTimezoneOffset(),
         format,
+        dateStyle.order,
       ),
     ]),
   ) as Record<DateFormat, string>;

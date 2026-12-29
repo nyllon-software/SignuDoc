@@ -28,6 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import type { DateOrder } from "@/lib/date-style";
 import {
   CUSTOM_DISCLOSURE_LEGAL_NOTE,
   CUSTOM_DISCLOSURE_NOTICE,
@@ -89,6 +90,11 @@ const consentTimingOptions: Array<{
       "Signers open the document straight away and agree in the Finish dialog, just before they sign. Approvers, Part 11 envelopes and certificate signatures still agree first.",
     label: "When they finish signing",
   },
+];
+
+const dateOrderOptions: Array<{ label: string; value: DateOrder }> = [
+  { label: "December 29, 2026", value: "month_first" },
+  { label: "29 December 2026", value: "day_first" },
 ];
 
 const signupModeOptions: Array<{
@@ -211,6 +217,7 @@ export function OrganizationSettings({
           consentAtFinish: values.consentAtFinish,
           consentDisclosure: values.consentDisclosure,
           consentDisclosureAcknowledged: disclosureNoticeAgreed,
+          dateOrder: values.dateOrder,
           organizationName: values.organizationName,
           privacyUrl: values.privacyUrl,
           retentionDays: values.retentionDays,
@@ -218,6 +225,7 @@ export function OrganizationSettings({
           signupMode: values.signupMode,
           supportAddress: values.supportAddress,
           termsUrl: values.termsUrl,
+          timeZone: values.timeZone,
         }),
         headers: { "content-type": "application/json" },
         method: "PUT",
@@ -398,6 +406,58 @@ export function OrganizationSettings({
               />
             </div>
           </div>
+
+          {!values.hosted ? (
+            <div className="space-y-5 border-t border-(--border) pt-8">
+              <div className="space-y-2">
+                <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
+                  Dates
+                </h3>
+                <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
+                  How dates are written in emails, on the signing page and in
+                  the date fields of signed documents. Certificates stay in UTC.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-x-6 gap-y-3">
+                {dateOrderOptions.map((option) => (
+                  <label
+                    className="flex cursor-pointer items-center gap-3 text-sm font-bold text-(--fg)"
+                    key={option.value}
+                  >
+                    <input
+                      checked={values.dateOrder === option.value}
+                      className="size-4 accent-(--accent)"
+                      disabled={isSaving}
+                      name="date-order"
+                      onChange={() => {
+                        setValues((currentValues) => ({
+                          ...currentValues,
+                          dateOrder: option.value,
+                        }));
+                        setFeedback(null);
+                      }}
+                      type="radio"
+                      value={option.value}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+              <div className="max-w-xl">
+                <FieldShell
+                  disabled={isSaving}
+                  error={errors.timeZone}
+                  helper="For deadlines in emails, such as Australia/Sydney. Pages show the reader's own time, and date fields use the signer's."
+                  label="Time zone"
+                  name="time-zone"
+                  onChange={handleChange("timeZone")}
+                  placeholder="UTC"
+                  readOnly={false}
+                  value={values.timeZone}
+                />
+              </div>
+            </div>
+          ) : null}
 
           {!values.hosted ? (
             <div className="space-y-5 border-t border-(--border) pt-8">

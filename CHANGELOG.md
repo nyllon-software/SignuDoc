@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- An administrator can choose how dates are written, under Settings,
+  Organization, "Dates": "December 29, 2026" or "29 December 2026", and the
+  time zone deadlines in emails are given in. Emails, the signing page, date
+  fields and envelope times follow it. The default is as before: month first,
+  and UTC. Certificates, exports and the verification page stay in UTC. A
+  migration adds `app_settings.date_order` and `app_settings.time_zone`.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

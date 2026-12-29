@@ -1,4 +1,5 @@
 import { type Branding } from "../branding.ts";
+import { type DateStyle } from "../date-style.ts";
 import { formatDeadline } from "../envelope-deadline.ts";
 import { escapeHtml } from "../utils/html.ts";
 import { withUserEmailLegalFooter } from "./email-legal-footer.ts";
@@ -31,9 +32,10 @@ type SigningInvitationEmailInput = {
 /** "This request expires on …", or nothing for an envelope with no deadline. */
 export function buildDeadlineLine(
   expiresAt: number | null | undefined,
+  dateStyle?: DateStyle,
 ): string | null {
   return typeof expiresAt === "number"
-    ? `This request expires on ${formatDeadline(expiresAt)}.`
+    ? `This request expires on ${formatDeadline(expiresAt, dateStyle)}.`
     : null;
 }
 
@@ -106,7 +108,10 @@ export function buildSigningInvitationEmail(
     input.signerName,
     input.sharedAddress,
   );
-  const deadlineLine = buildDeadlineLine(input.expiresAt);
+  const deadlineLine = buildDeadlineLine(
+    input.expiresAt,
+    input.branding.dateStyle,
+  );
   const accountLine = buildAccountLine(
     productName,
     action.accountLine,

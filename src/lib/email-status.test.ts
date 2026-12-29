@@ -17,6 +17,7 @@ const stored: AppSettings = {
   brandColor: null,
   consentAtFinish: false,
   consentDisclosure: null,
+  dateOrder: "month_first",
   emailReadyAt: null,
   emailReadyVia: null,
   logoVersion: null,
@@ -32,6 +33,7 @@ const stored: AppSettings = {
   signupMode: "domains",
   supportAddress: null,
   termsUrl: null,
+  timeZone: "UTC",
 };
 
 const env = { RESEND_API_KEY: "re_test_key" };

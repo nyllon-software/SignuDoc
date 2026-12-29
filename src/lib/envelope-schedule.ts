@@ -4,11 +4,13 @@ import {
   queryOne,
   withTransaction,
 } from "./db/connection.ts";
+import type { DateStyle } from "./date-style.ts";
 import { formatDeadline } from "./envelope-deadline.ts";
 import { sendAutomaticEnvelopeReminder } from "./reminders.ts";
 import { recordAuditEvent } from "./services/audit.ts";
 import { createEmailService, type EmailService } from "./services/email.ts";
 import { AUTOMATIC_REMINDER_SLACK_SECONDS } from "./services/reminders.ts";
+import { getBranding } from "./settings.ts";
 import { resolveAppUrl } from "./utils/env.ts";
 
 // What the daily job does for envelopes that are out for signature:
@@ -170,7 +172,10 @@ async function noteExpiryNoticeSent(
   }, database);
 }
 
-export function buildExpiryNotice(envelope: ExpiredEnvelopeRow) {
+export function buildExpiryNotice(
+  envelope: ExpiredEnvelopeRow,
+  dateStyle?: DateStyle,
+) {
   const appUrl = resolveAppUrl();
   const link = appUrl ? `${appUrl}/envelopes/${envelope.id}` : null;
   const waitingOn = envelope.waitingOn
@@ -187,7 +192,7 @@ export function buildExpiryNotice(envelope: ExpiredEnvelopeRow) {
     textBody: [
       `Hello ${envelope.ownerName?.trim() || envelope.ownerEmail},`,
       "",
-      `The deadline for "${envelope.title}" passed on ${formatDeadline(envelope.expiresAt)}.${waitingOn} Nobody can sign it now.`,
+      `The deadline for "${envelope.title}" passed on ${formatDeadline(envelope.expiresAt, dateStyle)}.${waitingOn} Nobody can sign it now.`,
       "",
       recoveryLine,
       ...(link ? ["", link] : []),
@@ -205,6 +210,16 @@ async function sendExpiryNotices({
 }: ScheduleRun): Promise<void> {
   const expired = await listExpiredEnvelopesToNotify(now, database);
 
+  if (expired.length === 0) {
+    return;
+  }
+
+  // A notice in the default format is better than none.
+  const dateStyle = await getBranding().then(
+    (branding) => branding.dateStyle,
+    () => undefined,
+  );
+
   for (const envelope of expired) {
     if (outOfTime()) {
       summary.stoppedEarly = true;
@@ -216,7 +231,7 @@ async function sendExpiryNotices({
         continue;
       }
 
-      await emailService().send(buildExpiryNotice(envelope), {
+      await emailService().send(buildExpiryNotice(envelope, dateStyle), {
         idempotencyKey: `expiry-notice/${envelope.id}/${envelope.expiresAt}`,
       });
       await noteExpiryNoticeSent(envelope, now, database);

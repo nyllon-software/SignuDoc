@@ -10,6 +10,7 @@ import type { EmailService } from "./services/email.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import type { StorageService } from "./services/storage.ts";
 import { formatSigningDate } from "./signing-date.ts";
+import { invalidateSettingsCache } from "./settings.ts";
 import { recordSignerConsent, submitSigningForToken } from "./signing.ts";
 
 // Date fields against a real Postgres (issue #184): each one stamps the day,
@@ -202,4 +203,74 @@ test("only a date field takes a date format, and only a known one", async () => 
     /fields_date_format_only_on_dates/,
   );
   await insert("date", "date_time");
+});
+
+test("a date field is stamped the way the organization writes dates", async () => {
+  const { envelopeId, link, rileyId } = await createSentEnvelope();
+  const signatureId = randomUUID();
+  const dateId = randomUUID();
+
+  await database.query(
+    `
+      insert into fields (
+        id, envelope_id, signer_id, type, page, x, y, width, height
+      ) values
+        ($1, $3, $4, 'signature', 1, 0.1, 0.1, 0.2, 0.1),
+        ($2, $3, $4, 'date', 1, 0.1, 0.3, 0.2, 0.05)
+    `,
+    [signatureId, dateId, envelopeId, rileyId],
+  );
+
+  const before = await database.query<{ date_order: string }>(
+    `select date_order from app_settings where id`,
+  );
+
+  await database.query(
+    `
+      insert into app_settings (id, date_order, created_at, updated_at)
+      values (true, 'day_first', 1, 1)
+      on conflict (id) do update set date_order = 'day_first'
+    `,
+  );
+  invalidateSettingsCache();
+
+  try {
+    await recordSignerConsent(
+      link.token,
+      { disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION },
+      { database },
+    );
+    await submitSigningForToken(
+      link.token,
+      {
+        clientTimezoneOffsetMinutes: 0,
+        fields: [
+          {
+            fieldId: signatureId,
+            inputMethod: "typed",
+            type: "signature",
+            value: "Riley Recipient",
+          },
+        ],
+      },
+      { database, emailService, storageService },
+    );
+  } finally {
+    if (before.rows[0]) {
+      await database.query(`update app_settings set date_order = $1 where id`, [
+        before.rows[0].date_order,
+      ]);
+    } else {
+      await database.query(`delete from app_settings where id`);
+    }
+
+    invalidateSettingsCache();
+  }
+
+  const stored = await database.query<{ value: string }>(
+    `select value from fields where id = $1`,
+    [dateId],
+  );
+
+  assert.match(stored.rows[0]!.value, /^\d{1,2} [A-Z][a-z]+ \d{4}$/);
 });
