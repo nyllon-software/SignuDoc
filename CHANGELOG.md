@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- An administrator can have every finished document and its certificate
+  emailed to a shared inbox or a records system, under Settings,
+  Organization, "Finished documents" (#264), and can choose whether the
+  person who sent it is still told too. Off by default. A migration adds
+  `app_settings.finished_copy_addresses` and
+  `app_settings.email_sender_when_finished`.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

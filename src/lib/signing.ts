@@ -1,7 +1,11 @@
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 
-import { type Branding } from "./branding.ts";
+import { buildBranding, type Branding } from "./branding.ts";
+import {
+  buildFinishedCopyEmail,
+  planFinishedNotices,
+} from "./finished-copies.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
   type SignedInAccount,
@@ -53,6 +57,7 @@ import {
 } from "./schemas/signer.ts";
 import {
   getBranding,
+  getSettings,
   readStoredSettings,
   resolveSettings,
 } from "./settings.ts";
@@ -1307,7 +1312,15 @@ async function sendCompletionEmails(input: {
   );
   const senderName = normalizeSenderName(input.sender);
   const issuedAt = Math.floor(Date.now() / 1000);
-  const branding = await getBranding();
+  const settings = await getSettings();
+  const branding = buildBranding(settings);
+  const notices = planFinishedNotices({
+    alreadySentTo: [...input.signers, ...input.copyRecipients].map(
+      (recipient) => recipient.email,
+    ),
+    emailSenderWhenFinished: settings.emailSenderWhenFinished,
+    finishedCopyAddresses: settings.finishedCopyAddresses,
+  });
   // Signers first, then the people who only get a copy: the place in this
   // list is part of each message's idempotency key.
   const recipients = [
@@ -1318,7 +1331,7 @@ async function sendCompletionEmails(input: {
     })),
   ];
   const signerMessages = await Promise.all(
-    recipients.map(async (signer) => {
+    recipients.map(async (signer, place) => {
       if (!signer.id) {
         throw new SigningMutationError(
           "Completed signer records must include an id.",
@@ -1368,22 +1381,46 @@ async function sendCompletionEmails(input: {
           }),
           ...(attach ? { attachments } : {}),
         },
+        idempotencyKey: String(place + 1),
         signerId: signer.id,
       };
     }),
   );
-  const messages = [
-    {
-      message: buildCompletionSenderEmail({
+  const copyMessages = notices.copyAddresses.map((address, place) => ({
+    idempotencyKey: `copy/${String(place)}`,
+    message: {
+      ...buildFinishedCopyEmail({
+        attached: attach,
         branding,
-        envelopeId: input.envelopeId,
         envelopeTitle: input.envelopeTitle,
+        envelopeUrl: getEnvelopeUrl(input.envelopeId),
         senderEmail: input.sender.email,
         senderName,
+        signers: input.signers.filter((signer) => !isApprover(signer)),
+        to: address,
       }),
-      signerId: null,
+      ...(attach ? { attachments } : {}),
     },
+    signerId: null,
+  }));
+  const messages = [
+    ...(notices.emailSender
+      ? [
+          {
+            idempotencyKey: "0",
+            message: buildCompletionSenderEmail({
+              branding,
+              envelopeId: input.envelopeId,
+              envelopeTitle: input.envelopeTitle,
+              senderEmail: input.sender.email,
+              senderName,
+            }),
+            signerId: null,
+          },
+        ]
+      : []),
     ...signerMessages,
+    ...copyMessages,
   ];
 
   // One by one: Resend's batch endpoint does not take attachments. Each
@@ -1391,10 +1428,10 @@ async function sendCompletionEmails(input: {
   // everyone else their copy.
   const failures: unknown[] = [];
 
-  for (const [index, { message, signerId }] of messages.entries()) {
+  for (const { idempotencyKey, message, signerId } of messages) {
     try {
       const delivery = await input.emailService.send(message, {
-        idempotencyKey: `completion/${input.envelopeId}/${String(index)}`,
+        idempotencyKey: `completion/${input.envelopeId}/${idempotencyKey}`,
       });
 
       await recordEmailSent(

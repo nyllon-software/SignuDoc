@@ -80,6 +80,13 @@ export type AppSettings = {
   signupMode: SignupMode;
   supportAddress: string | null;
   termsUrl: string | null;
+  /** Addresses that are emailed a copy of every finished document. */
+  finishedCopyAddresses: string[];
+  /**
+   * The person who sent a document is told when it is finished. Off counts
+   * only while finishedCopyAddresses has an address.
+   */
+  emailSenderWhenFinished: boolean;
 };
 
 /** What the app should use: the stored row with environment overrides applied. */
@@ -132,6 +139,8 @@ type AppSettingsRow = {
   signup_mode: SignupMode;
   support_address: string | null;
   terms_url: string | null;
+  finished_copy_addresses: string[] | null;
+  email_sender_when_finished: boolean;
 };
 
 // The columns the settings table was created with, who may sign up among
@@ -161,6 +170,7 @@ const LATER_SETTINGS_COLUMNS = [
   ["consent_disclosure"], // 20261119130000_consent_disclosure
   ["consent_at_finish"], // 20261205120000_consent_at_finish
   ["email_ready_via"], // 20261207120000_email_ready_via
+  ["finished_copy_addresses", "email_sender_when_finished"], // 20261229140000_finished_copies
 ] as const;
 
 type LaterSettingsColumn = (typeof LATER_SETTINGS_COLUMNS)[number][number];
@@ -202,6 +212,8 @@ const UNSET_SETTINGS: AppSettings = {
   signupMode: "open",
   supportAddress: null,
   termsUrl: null,
+  finishedCopyAddresses: [],
+  emailSenderWhenFinished: true,
 };
 
 // Other instances pick up a change within this time; the instance that made
@@ -283,6 +295,8 @@ function mapSettingsRow(row: StoredSettingsRow): AppSettings {
     signupMode: row.signup_mode,
     supportAddress: row.support_address,
     termsUrl: row.terms_url,
+    finishedCopyAddresses: row.finished_copy_addresses ?? [],
+    emailSenderWhenFinished: row.email_sender_when_finished ?? true,
   };
 }
 
@@ -360,6 +374,8 @@ export function resolveSettings(
     consentAtFinish: hosted ? false : settings.consentAtFinish,
     consentDisclosure: hosted ? null : settings.consentDisclosure,
     hosted,
+    finishedCopyAddresses: hosted ? [] : settings.finishedCopyAddresses,
+    emailSenderWhenFinished: hosted ? true : settings.emailSenderWhenFinished,
     senderAddress: emailEnv.senderAddress ?? settings.senderAddress,
     senderAddressFromEnv: emailEnv.senderAddress !== undefined,
     supportAddress: emailEnv.supportAddress ?? settings.supportAddress,
@@ -457,10 +473,12 @@ async function saveSettingsLocked(
         consent_disclosure,
         consent_at_finish,
         email_ready_via,
+        finished_copy_addresses,
+        email_sender_when_finished,
         created_at,
         updated_at
       )
-      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $18, $19, $10, $10)
+      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $10, $10)
       on conflict (id) do update set
         allowed_email_domains = excluded.allowed_email_domains,
         email_ready_at = excluded.email_ready_at,
@@ -480,6 +498,8 @@ async function saveSettingsLocked(
         consent_disclosure = excluded.consent_disclosure,
         consent_at_finish = excluded.consent_at_finish,
         email_ready_via = excluded.email_ready_via,
+        finished_copy_addresses = excluded.finished_copy_addresses,
+        email_sender_when_finished = excluded.email_sender_when_finished,
         updated_at = excluded.updated_at
       returning ${SETTINGS_COLUMNS}
     `,
@@ -503,6 +523,8 @@ async function saveSettingsLocked(
       next.consentDisclosure,
       next.consentAtFinish,
       next.emailReadyVia,
+      next.finishedCopyAddresses,
+      next.emailSenderWhenFinished,
     ],
   );
 

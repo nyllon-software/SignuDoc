@@ -13,6 +13,8 @@ const stored: AppSettings = {
   brandColor: null,
   consentAtFinish: false,
   consentDisclosure: null,
+  emailSenderWhenFinished: true,
+  finishedCopyAddresses: [],
   emailReadyAt: null,
   emailReadyVia: null,
   logoVersion: null,

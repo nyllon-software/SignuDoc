@@ -19,6 +19,10 @@ import {
 } from "./envelopes.ts";
 import { sendAutomaticEnvelopeReminder } from "./reminders.ts";
 import { verifyAuditChain } from "./services/audit.ts";
+import type {
+  EmailService,
+  TransactionalEmailMessage,
+} from "./services/email.ts";
 import { hashOpaqueToken } from "./services/opaque-tokens.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import {
@@ -870,4 +874,69 @@ test("Part 11 envelopes are not sent to signers at the same time", async () => {
   }
 
   assert.equal(await envelopeStatusOf(draft.envelopeId), "draft");
+});
+
+test("a finished document is copied to the organization's inbox, and only there when the sender is left out", async () => {
+  const inbox = "contracts@acme.test";
+  const finish = async (emailSenderWhenFinished: boolean) => {
+    const envelope = await createSteppedEnvelope([1]);
+    const [signer] = envelope.parties as [Party];
+    const messages: TransactionalEmailMessage[] = [];
+    const emailService: EmailService = {
+      async send(message) {
+        messages.push(message);
+
+        return { accepted: [message.to], messageId: "m-1", rejected: [] };
+      },
+      async sendBatch() {
+        throw new Error("not used");
+      },
+    };
+
+    await saveSettings(
+      { emailSenderWhenFinished, finishedCopyAddresses: [inbox] },
+      database,
+    );
+    await submitSigningForToken(
+      signer.token!,
+      {
+        clientTimezoneOffsetMinutes: 0,
+        fields: [
+          {
+            fieldId: signer.fieldId,
+            imageDataUrl: DRAWN_SIGNATURE,
+            inputMethod: "drawn",
+            type: "signature",
+          },
+        ],
+      },
+      { database, emailService },
+    );
+
+    assert.equal(await envelopeStatusOf(envelope.envelopeId), "completed");
+
+    return {
+      copy: messages.find((message) => message.to === inbox),
+      recipients: messages.map((message) => message.to).sort(),
+      sender: `${envelope.userId}@example.test`,
+      signer: `${signer.id}@example.test`,
+    };
+  };
+
+  try {
+    const both = await finish(true);
+
+    assert.deepEqual(both.recipients, [both.sender, both.signer, inbox].sort());
+    assert.equal(both.copy?.attachments?.length, 2);
+    assert.ok(both.copy?.textBody.includes(both.signer));
+
+    const inboxOnly = await finish(false);
+
+    assert.deepEqual(inboxOnly.recipients, [inboxOnly.signer, inbox].sort());
+  } finally {
+    await saveSettings(
+      { emailSenderWhenFinished: true, finishedCopyAddresses: [] },
+      database,
+    );
+  }
 });

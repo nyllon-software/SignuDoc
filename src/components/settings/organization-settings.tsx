@@ -211,6 +211,8 @@ export function OrganizationSettings({
           consentAtFinish: values.consentAtFinish,
           consentDisclosure: values.consentDisclosure,
           consentDisclosureAcknowledged: disclosureNoticeAgreed,
+          emailSenderWhenFinished: values.emailSenderWhenFinished,
+          finishedCopyAddresses: values.finishedCopyAddresses,
           organizationName: values.organizationName,
           privacyUrl: values.privacyUrl,
           retentionDays: values.retentionDays,
@@ -398,6 +400,67 @@ export function OrganizationSettings({
               />
             </div>
           </div>
+
+          {!values.hosted ? (
+            <div className="space-y-5 border-t border-(--border) pt-8">
+              <div className="space-y-2">
+                <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
+                  Finished documents
+                </h3>
+                <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
+                  Optional. Email every finished document and its certificate to
+                  a shared inbox or a records system, whoever sent it. Anyone
+                  who reads that inbox can open them. Signers are not told.
+                </p>
+              </div>
+              <div className="max-w-xl">
+                <FieldShell
+                  disabled={isSaving}
+                  error={errors.finishedCopyAddresses}
+                  helper="Separate several addresses with commas."
+                  label="Send finished documents to"
+                  name="finished-copy-addresses"
+                  onChange={handleChange("finishedCopyAddresses")}
+                  placeholder="contracts@yourcompany.com"
+                  readOnly={false}
+                  value={values.finishedCopyAddresses}
+                />
+              </div>
+              <label className="flex max-w-2xl cursor-pointer items-start gap-3">
+                <input
+                  checked={
+                    values.emailSenderWhenFinished ||
+                    values.finishedCopyAddresses.trim().length === 0
+                  }
+                  className="mt-1 size-4 accent-(--accent)"
+                  disabled={
+                    isSaving || values.finishedCopyAddresses.trim().length === 0
+                  }
+                  name="email-sender-when-finished"
+                  onChange={(event) => {
+                    const emailSenderWhenFinished = event.target.checked;
+
+                    setValues((currentValues) => ({
+                      ...currentValues,
+                      emailSenderWhenFinished,
+                    }));
+                    setFeedback(null);
+                  }}
+                  type="checkbox"
+                />
+                <span className="space-y-1">
+                  <span className="block text-sm font-bold text-(--fg)">
+                    Also tell the person who sent it
+                  </span>
+                  <span className="block text-sm leading-6 text-(--secondary)">
+                    Turn this off to send the finished notice only to the
+                    addresses above. The sender still hears when a document is
+                    declined or expires.
+                  </span>
+                </span>
+              </label>
+            </div>
+          ) : null}
 
           {!values.hosted ? (
             <div className="space-y-5 border-t border-(--border) pt-8">

@@ -17,6 +17,8 @@ const stored: AppSettings = {
   brandColor: null,
   consentAtFinish: false,
   consentDisclosure: null,
+  emailSenderWhenFinished: true,
+  finishedCopyAddresses: [],
   emailReadyAt: null,
   emailReadyVia: null,
   logoVersion: null,
@@ -39,6 +41,8 @@ const storedRow = {
   brand_color: stored.brandColor,
   consent_at_finish: stored.consentAtFinish,
   consent_disclosure: stored.consentDisclosure,
+  email_sender_when_finished: stored.emailSenderWhenFinished,
+  finished_copy_addresses: stored.finishedCopyAddresses,
   email_ready_at: stored.emailReadyAt,
   logo_hash: stored.logoVersion,
   organization_name: stored.organizationName,
@@ -511,4 +515,52 @@ test("a change to when signers agree is listed in the audit trail", () => {
   assert.deepEqual(diffSettings(stored, { ...stored, consentAtFinish: true }), {
     consentAtFinish: { from: false, to: true },
   });
+});
+
+test("an administrator can have finished documents sent to a shared inbox", async () => {
+  const current = resolveSettings(stored, {});
+  const changed = await updateOrganizationSettings(
+    {
+      ...form,
+      emailSenderWhenFinished: false,
+      finishedCopyAddresses: "Contracts@Acme.com, legal@acme.com",
+    },
+    current,
+    fakeDatabase().database,
+  );
+
+  assert.deepEqual(changed.finishedCopyAddresses, [
+    "contracts@acme.com",
+    "legal@acme.com",
+  ]);
+  assert.equal(changed.emailSenderWhenFinished, false);
+  assert.deepEqual(diffSettings(stored, changed).finishedCopyAddresses, {
+    from: [],
+    to: ["contracts@acme.com", "legal@acme.com"],
+  });
+
+  await assert.rejects(
+    updateOrganizationSettings(
+      { ...form, finishedCopyAddresses: "contracts@acme.com, legal" },
+      current,
+      fakeDatabase().database,
+    ),
+    (error: unknown) =>
+      error instanceof OrganizationSettingsError &&
+      error.fieldErrors.finishedCopyAddresses === "Not an email address: legal",
+  );
+});
+
+test("the hosted service sends no copies of finished documents", () => {
+  const settings = resolveSettings(
+    {
+      ...stored,
+      emailSenderWhenFinished: false,
+      finishedCopyAddresses: ["contracts@acme.com"],
+    },
+    { HOSTED_MODE: "1" },
+  );
+
+  assert.deepEqual(settings.finishedCopyAddresses, []);
+  assert.equal(settings.emailSenderWhenFinished, true);
 });

@@ -9,6 +9,10 @@ import {
   toStoredCustomDisclosure,
   validateCustomDisclosure,
 } from "./electronic-records-disclosure.ts";
+import {
+  MAX_FINISHED_COPY_ADDRESSES,
+  parseFinishedCopyAddresses,
+} from "./finished-copies.ts";
 import { emailSchema } from "./schemas/common.ts";
 import {
   saveSettings,
@@ -24,6 +28,8 @@ export type OrganizationSettingsField =
   | "brandColor"
   | "consentAtFinish"
   | "consentDisclosure"
+  | "emailSenderWhenFinished"
+  | "finishedCopyAddresses"
   | "organizationName"
   | "privacyUrl"
   | "retentionDays"
@@ -53,6 +59,10 @@ export type OrganizationSettingsView = {
   consentDisclosure: string;
   /** The built-in disclosure as a template, to start a custom one from. */
   defaultConsentDisclosure: string;
+  /** The person who sent a document is told when it is finished. */
+  emailSenderWhenFinished: boolean;
+  /** Who is emailed every finished document, as typed. */
+  finishedCopyAddresses: string;
   hosted: boolean;
   /** Part 11 mode is on: the retention period cannot be set. */
   part11Mode: boolean;
@@ -85,6 +95,8 @@ export function toOrganizationSettingsView(
     consentAtFinish: settings.consentAtFinish,
     consentDisclosure: settings.consentDisclosure ?? "",
     defaultConsentDisclosure: standardDisclosureTemplate(),
+    emailSenderWhenFinished: settings.emailSenderWhenFinished,
+    finishedCopyAddresses: settings.finishedCopyAddresses.join(", "),
     hosted: settings.hosted,
     logoUrl:
       settings.logoVersion === null
@@ -161,6 +173,10 @@ const organizationSettingsSchema = z.object({
   // The administrator agreed to the notice about changing the disclosure.
   // Needed only when the saved words change to words of their own.
   consentDisclosureAcknowledged: z.boolean().optional(),
+  // Left out means unchanged.
+  emailSenderWhenFinished: z.boolean().optional(),
+  // Left out means unchanged. Empty means nobody.
+  finishedCopyAddresses: z.string().max(4000).optional(),
   organizationName: z.string().trim().min(1).max(120),
   privacyUrl: optionalWebUrl.default(null),
   retentionDays: z
@@ -181,6 +197,9 @@ const FIELD_MESSAGES: Record<OrganizationSettingsField, string> = {
   brandColor: "Enter a color as six letters and digits, such as #1a73e8",
   consentAtFinish: "Choose when signers agree",
   consentDisclosure: "Enter the words signers should read, or leave this empty",
+  emailSenderWhenFinished: "Choose whether the sender is told",
+  finishedCopyAddresses:
+    "Enter one or more email addresses, or leave this empty",
   organizationName: "Enter the name of your organization",
   privacyUrl: "Enter a full web address starting with https://",
   retentionDays: "Enter a number of days, 30 or more, or leave this empty",
@@ -218,6 +237,8 @@ function withoutLockedFields(
     delete input.brandColor;
     delete input.consentAtFinish;
     delete input.consentDisclosure;
+    delete input.emailSenderWhenFinished;
+    delete input.finishedCopyAddresses;
     delete input.privacyUrl;
     delete input.termsUrl;
   }
@@ -292,6 +313,16 @@ export async function updateOrganizationSettings(
     fieldErrors.allowedEmailDomains = FIELD_MESSAGES.allowedEmailDomains;
   }
 
+  const finishedCopies = parseFinishedCopyAddresses(
+    input.finishedCopyAddresses ?? "",
+  );
+
+  if (finishedCopies.invalid.length > 0) {
+    fieldErrors.finishedCopyAddresses = `Not an email address: ${finishedCopies.invalid.slice(0, 3).join(", ")}`;
+  } else if (finishedCopies.addresses.length > MAX_FINISHED_COPY_ADDRESSES) {
+    fieldErrors.finishedCopyAddresses = `Enter ${String(MAX_FINISHED_COPY_ADDRESSES)} addresses or fewer`;
+  }
+
   // Setup does not finish without a support address, and it cannot be
   // taken away afterwards: signers are told to write to it. An install
   // whose address comes from SUPPORT_EMAIL has one whatever is stored.
@@ -340,6 +371,12 @@ export async function updateOrganizationSettings(
                     input.consentDisclosure,
                   ),
                 }),
+            ...(input.emailSenderWhenFinished === undefined
+              ? {}
+              : { emailSenderWhenFinished: input.emailSenderWhenFinished }),
+            ...(input.finishedCopyAddresses === undefined
+              ? {}
+              : { finishedCopyAddresses: finishedCopies.addresses }),
             privacyUrl: input.privacyUrl,
             termsUrl: input.termsUrl,
           }),
@@ -359,6 +396,8 @@ const AUDITED_SETTINGS = [
   "brandColor",
   "consentAtFinish",
   "consentDisclosure",
+  "emailSenderWhenFinished",
+  "finishedCopyAddresses",
   "organizationName",
   "privacyUrl",
   "retentionDays",
