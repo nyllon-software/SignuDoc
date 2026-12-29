@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Instalación independiente. Revisar el precio en Render antes de confirmar.
+services:
+  - type: web
+    name: iconestudio-firmas
+    runtime: node
+    region: ohio
+    plan: 0.5c-512mb
+    branch: render
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && APP_URL="${APP_URL:-$RENDER_EXTERNAL_URL}" npm run build
+    preDeployCommand: npm run db:migrate
+    startCommand: APP_URL="${APP_URL:-${RENDER_EXTERNAL_URL:?}}" npm run start -- --hostname 0.0.0.0 --port "$PORT"
+    healthCheckPath: /setup
+    disk:
+      name: documentos
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: iconestudio-firmas-db
+          property: connectionString
+      - key: STORAGE_DRIVER
+        value: local
+      - key: STORAGE_LOCAL_DIR
+        value: /var/data/storage
+      - key: STRICT_SECRETS
+        value: "1"
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: SETUP_TOKEN
+        generateValue: true
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+
+databases:
+  - name: iconestudio-firmas-db
+    region: ohio
+    plan: 0.1c-256mb
+    postgresMajorVersion: "17"
+    databaseName: iconestudio_firmas
+    diskSizeGB: 1
+    ipAllowList: []
