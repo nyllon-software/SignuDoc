@@ -75,6 +75,11 @@ export type AppSettings = {
    * null to keep finished envelopes until someone deletes them.
    */
   retentionDays: number | null;
+  /**
+   * Signers are told documents come from the organization instead of the
+   * person who sent them. Needs an organization name.
+   */
+  sendAsOrganization: boolean;
   senderAddress: string | null;
   setupCompletedAt: number | null;
   signupMode: SignupMode;
@@ -125,6 +130,7 @@ type AppSettingsRow = {
   privacy_url: string | null;
   require_two_factor: boolean;
   retention_days: number | null;
+  send_as_organization: boolean;
   sender_address: string | null;
   session_idle_minutes: number | null;
   session_max_hours: number | null;
@@ -161,6 +167,7 @@ const LATER_SETTINGS_COLUMNS = [
   ["consent_disclosure"], // 20261119130000_consent_disclosure
   ["consent_at_finish"], // 20261205120000_consent_at_finish
   ["email_ready_via"], // 20261207120000_email_ready_via
+  ["send_as_organization"], // 20261229120000_send_as_organization
 ] as const;
 
 type LaterSettingsColumn = (typeof LATER_SETTINGS_COLUMNS)[number][number];
@@ -195,6 +202,7 @@ const UNSET_SETTINGS: AppSettings = {
   privacyUrl: null,
   requireTwoFactor: false,
   retentionDays: null,
+  sendAsOrganization: false,
   senderAddress: null,
   sessionIdleMinutes: null,
   sessionMaxHours: null,
@@ -276,6 +284,7 @@ function mapSettingsRow(row: StoredSettingsRow): AppSettings {
     privacyUrl: row.privacy_url,
     requireTwoFactor: row.require_two_factor ?? false,
     retentionDays: row.retention_days ?? null,
+    sendAsOrganization: row.send_as_organization ?? false,
     senderAddress: row.sender_address,
     sessionIdleMinutes: row.session_idle_minutes ?? null,
     sessionMaxHours: row.session_max_hours ?? null,
@@ -360,6 +369,8 @@ export function resolveSettings(
     consentAtFinish: hosted ? false : settings.consentAtFinish,
     consentDisclosure: hosted ? null : settings.consentDisclosure,
     hosted,
+    // Many organizations share the hosted service, so it names the person.
+    sendAsOrganization: hosted ? false : settings.sendAsOrganization,
     senderAddress: emailEnv.senderAddress ?? settings.senderAddress,
     senderAddressFromEnv: emailEnv.senderAddress !== undefined,
     supportAddress: emailEnv.supportAddress ?? settings.supportAddress,
@@ -457,10 +468,11 @@ async function saveSettingsLocked(
         consent_disclosure,
         consent_at_finish,
         email_ready_via,
+        send_as_organization,
         created_at,
         updated_at
       )
-      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $18, $19, $10, $10)
+      values (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $10, $10)
       on conflict (id) do update set
         allowed_email_domains = excluded.allowed_email_domains,
         email_ready_at = excluded.email_ready_at,
@@ -480,6 +492,7 @@ async function saveSettingsLocked(
         consent_disclosure = excluded.consent_disclosure,
         consent_at_finish = excluded.consent_at_finish,
         email_ready_via = excluded.email_ready_via,
+        send_as_organization = excluded.send_as_organization,
         updated_at = excluded.updated_at
       returning ${SETTINGS_COLUMNS}
     `,
@@ -503,6 +516,7 @@ async function saveSettingsLocked(
       next.consentDisclosure,
       next.consentAtFinish,
       next.emailReadyVia,
+      next.sendAsOrganization,
     ],
   );
 

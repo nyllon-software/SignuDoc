@@ -214,6 +214,7 @@ export function OrganizationSettings({
           organizationName: values.organizationName,
           privacyUrl: values.privacyUrl,
           retentionDays: values.retentionDays,
+          sendAsOrganization: values.sendAsOrganization,
           senderAddress: values.senderAddress,
           signupMode: values.signupMode,
           supportAddress: values.supportAddress,
@@ -292,6 +293,38 @@ export function OrganizationSettings({
               value={values.organizationName}
             />
           </div>
+
+          {!values.hosted ? (
+            <label className="flex max-w-2xl cursor-pointer items-start gap-3">
+              <input
+                checked={values.sendAsOrganization}
+                className="mt-1 size-4 accent-(--accent)"
+                disabled={isSaving}
+                name="send-as-organization"
+                onChange={(event) => {
+                  const sendAsOrganization = event.target.checked;
+
+                  setValues((currentValues) => ({
+                    ...currentValues,
+                    sendAsOrganization,
+                  }));
+                  setFeedback(null);
+                }}
+                type="checkbox"
+              />
+              <span className="space-y-1">
+                <span className="block text-sm font-bold text-(--fg)">
+                  Send as the organization
+                </span>
+                <span className="block text-sm leading-6 text-(--secondary)">
+                  Signers see the organization&apos;s name as the sender, in
+                  emails, on the signing page and in the disclosure they agree
+                  to, instead of the name of the person who sent the document.
+                  The audit trail still records that person.
+                </span>
+              </span>
+            </label>
+          ) : null}
 
           {/* The hosted service runs under its own name, mark and color. */}
           {!values.hosted ? (

@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { type Branding } from "./branding.ts";
+import {
+  type Branding,
+  recipientSenderName,
+  sendsAsOrganization,
+} from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
   type DbExecutor,
@@ -1766,19 +1770,23 @@ function buildVoidNotificationEmail(input: {
   /** The signer had already signed, so the document they signed won't be completed. */
   signerSigned?: boolean;
 }) {
-  const subject = `"${input.envelopeTitle}" was voided by ${input.senderName}`;
+  const senderName = recipientSenderName(input.branding, input.senderName);
+  const inProduct = sendsAsOrganization(input.branding)
+    ? ""
+    : ` in ${input.branding.productName}`;
+  const subject = `"${input.envelopeTitle}" was voided by ${senderName}`;
   const outcome = input.signerSigned
     ? "The signing process has been canceled, so the document you signed will not be completed. No further action is needed."
     : "The signing process has been canceled. No further action is needed.";
   const textBody = [
     `Hi ${input.signerName},`,
     "",
-    `${input.senderName} voided "${input.envelopeTitle}" in ${input.branding.productName}.`,
+    `${senderName} voided "${input.envelopeTitle}"${inProduct}.`,
     outcome,
   ].join("\n");
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.signerName)},</p>`,
-    `<p>${escapeHtml(input.senderName)} voided &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; in ${escapeHtml(input.branding.productName)}.</p>`,
+    `<p>${escapeHtml(senderName)} voided &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo;${escapeHtml(inProduct)}.</p>`,
     `<p>${escapeHtml(outcome)}</p>`,
   ].join("");
   const legalFooter = withUserEmailLegalFooter(

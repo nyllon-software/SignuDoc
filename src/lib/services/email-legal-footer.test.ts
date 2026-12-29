@@ -15,6 +15,7 @@ const neutral: Branding = {
   organizationName: "Acme Corp",
   privacyUrl: null,
   productName: "Acme Corp",
+  sendAsOrganization: false,
   signupAvailable: true,
   supportAddress: null,
   termsUrl: null,

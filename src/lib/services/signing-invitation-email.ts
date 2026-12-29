@@ -1,4 +1,8 @@
-import { type Branding } from "../branding.ts";
+import {
+  type Branding,
+  recipientSenderName,
+  throughProduct,
+} from "../branding.ts";
 import { formatDeadline } from "../envelope-deadline.ts";
 import { escapeHtml } from "../utils/html.ts";
 import { withUserEmailLegalFooter } from "./email-legal-footer.ts";
@@ -96,9 +100,11 @@ export function buildSigningInvitationEmail(
   input: SigningInvitationEmailInput,
 ): TransactionalEmailMessage {
   const { productName } = input.branding;
+  const senderName = recipientSenderName(input.branding, input.senderName);
+  const through = throughProduct(input.branding);
   const action = describeRequestedAction(input.role);
   const subject = subjectForSigner(
-    `${input.senderName} requested your ${action.noun} on "${input.envelopeTitle}"`,
+    `${senderName} requested your ${action.noun} on "${input.envelopeTitle}"`,
     input.signerName,
     input.sharedAddress,
   );
@@ -115,7 +121,7 @@ export function buildSigningInvitationEmail(
   const textBody = [
     `Hi ${input.signerName},`,
     "",
-    `${input.senderName} sent you "${input.envelopeTitle}" through ${productName}.`,
+    `${senderName} sent you "${input.envelopeTitle}"${through}.`,
     "",
     `${action.linkText} here:`,
     input.signingUrl,
@@ -127,7 +133,7 @@ export function buildSigningInvitationEmail(
   ].join("\n");
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.signerName)},</p>`,
-    `<p>${escapeHtml(input.senderName)} sent you &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; through ${escapeHtml(productName)}.</p>`,
+    `<p>${escapeHtml(senderName)} sent you &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo;${escapeHtml(through)}.</p>`,
     `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
     sharedAddressLine ? `<p>${escapeHtml(sharedAddressLine)}</p>` : "",
     deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",

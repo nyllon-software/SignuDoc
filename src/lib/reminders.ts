@@ -1,4 +1,8 @@
-import { type Branding } from "./branding.ts";
+import {
+  type Branding,
+  recipientSenderName,
+  throughProduct,
+} from "./branding.ts";
 import {
   formatDeadline,
   isEnvelopeExpired,
@@ -266,18 +270,20 @@ function buildReminderEmail(input: {
   signerRole?: "approver" | "signer";
   signingUrl: string;
 }) {
+  const senderName = recipientSenderName(input.branding, input.senderName);
+  const through = throughProduct(input.branding);
   const automatic = input.kind === "automatic";
   const action = describeRequestedAction(input.signerRole);
   const subject = subjectForSigner(
     automatic
-      ? `Reminder: ${input.senderName} is waiting for your ${action.noun} on "${input.envelopeTitle}"`
-      : `${input.senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}"`,
+      ? `Reminder: ${senderName} is waiting for your ${action.noun} on "${input.envelopeTitle}"`
+      : `${senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}"`,
     input.signerName,
     input.sharedAddress,
   );
   const introLine = automatic
-    ? `${input.senderName} is still waiting for your ${action.noun} on "${input.envelopeTitle}", sent through ${input.branding.productName}.`
-    : `${input.senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}" through ${input.branding.productName}.`;
+    ? `${senderName} is still waiting for your ${action.noun} on "${input.envelopeTitle}"${through && `, sent${through}`}.`
+    : `${senderName} sent you a reminder to ${action.verb} "${input.envelopeTitle}"${through}.`;
   const sharedAddressLine = buildSharedAddressLine(
     input.signerName,
     input.sharedAddress,

@@ -16,6 +16,7 @@ const stored: AppSettings = {
   allowedEmailDomains: ["acme.com"],
   brandColor: null,
   consentAtFinish: false,
+  sendAsOrganization: false,
   consentDisclosure: null,
   emailReadyAt: null,
   emailReadyVia: null,

@@ -103,3 +103,39 @@ test("a subject names the signer only when their address is shared", () => {
   );
   assert.equal(buildSharedAddressLine("Ann"), null);
 });
+
+test("an invitation comes from the organization when it sends as one", () => {
+  const build = (organizationName: string | null) =>
+    buildSigningInvitationEmail({
+      branding: {
+        ...HOSTED_BRANDING,
+        organizationName,
+        productName: organizationName ?? "SignuDoc",
+        sendAsOrganization: true,
+      },
+      envelopeTitle: "Loan agreement",
+      senderName: "Ada Admin",
+      signerEmail: "pat@example.com",
+      signerName: "Pat Signer",
+      signingUrl: "https://sign.example.com/sign/token",
+    });
+  const message = build("Harbour & Co");
+
+  assert.equal(
+    message.subject,
+    'Harbour & Co requested your signature on "Loan agreement"',
+  );
+  assert.match(message.textBody, /^Harbour & Co sent you "Loan agreement"\.$/m);
+  assert.match(
+    message.htmlBody ?? "",
+    /<p>Harbour &amp; Co sent you &ldquo;Loan agreement&rdquo;\.<\/p>/,
+  );
+  assert.ok(!message.textBody.includes("Ada Admin"));
+  assert.ok(!(message.htmlBody ?? "").includes("Ada Admin"));
+
+  // With no organization name there is nothing to put in the person's place.
+  assert.match(
+    build(null).textBody,
+    /^Ada Admin sent you "Loan agreement" through SignuDoc\.$/m,
+  );
+});

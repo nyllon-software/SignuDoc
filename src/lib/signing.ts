@@ -1,7 +1,12 @@
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 
-import { type Branding } from "./branding.ts";
+import {
+  type Branding,
+  buildBranding,
+  recipientSenderName,
+  sendsAsOrganization,
+} from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
   type SignedInAccount,
@@ -512,13 +517,17 @@ function buildCompletionSignerEmail(input: {
   signerName: string;
   signedDownloadUrl: string;
 }) {
+  const senderName = recipientSenderName(input.branding, input.senderName);
+  const inProduct = sendsAsOrganization(input.branding)
+    ? ""
+    : ` in ${input.branding.productName}`;
   const subject = `"${input.envelopeTitle}" is fully signed`;
   const textBody = [
     `Hi ${input.signerName},`,
     "",
-    `"${input.envelopeTitle}" from ${input.senderName} has been fully signed in ${input.branding.productName}.`,
+    `"${input.envelopeTitle}" from ${senderName} has been fully signed${inProduct}.`,
     ...(input.copyOnly
-      ? [`${input.senderName} asked for you to receive a copy.`]
+      ? [`${senderName} asked for you to receive a copy.`]
       : []),
     input.attached
       ? "The completed document and its certificate are attached. Keep them: they are your copy of the agreement."
@@ -530,9 +539,9 @@ function buildCompletionSignerEmail(input: {
   ].join("\n");
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.signerName)},</p>`,
-    `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; from ${escapeHtml(input.senderName)} has been fully signed in ${escapeHtml(input.branding.productName)}.</p>`,
+    `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; from ${escapeHtml(senderName)} has been fully signed${escapeHtml(inProduct)}.</p>`,
     input.copyOnly
-      ? `<p>${escapeHtml(input.senderName)} asked for you to receive a copy.</p>`
+      ? `<p>${escapeHtml(senderName)} asked for you to receive a copy.</p>`
       : "",
     input.attached
       ? "<p>The completed document and its certificate are attached. Keep them: they are your copy of the agreement.</p>"
@@ -1461,7 +1470,10 @@ async function assertSignerChecksPassed(
       maskedEmail: maskEmailAddress(context.signer.email),
       pending,
       required,
-      senderName: normalizeSenderName(context.sender),
+      senderName: recipientSenderName(
+        await getBranding(),
+        normalizeSenderName(context.sender),
+      ),
     });
   }
 
@@ -1898,7 +1910,10 @@ async function readSignerDisclosure(
   const sections = buildDisclosureSections(
     {
       contactAddress: settings.supportAddress ?? context.sender.email,
-      senderName: normalizeSenderName(context.sender),
+      senderName: recipientSenderName(
+        buildBranding(settings),
+        normalizeSenderName(context.sender),
+      ),
     },
     customDisclosure,
   );
@@ -2275,7 +2290,10 @@ export async function getSigningPayloadForToken(
             startUrl: `/api/signing/${encodeURIComponent(token)}/provider/start`,
           }
         : null,
-    senderName: normalizeSenderName(context.sender),
+    senderName: recipientSenderName(
+      await getBranding(),
+      normalizeSenderName(context.sender),
+    ),
     signer: {
       email: context.signer.email,
       id: context.signer.id,

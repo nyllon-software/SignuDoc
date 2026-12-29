@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- An administrator can have documents come from the organization instead of
+  the person who sent them. With "Send as the organization" on under
+  Settings, Organization, signers see the organization's name in their
+  emails, on the signing page and in the electronic records disclosure. Off
+  by default. The audit trail and the sender's own emails still name the
+  person. A migration adds `app_settings.send_as_organization`.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

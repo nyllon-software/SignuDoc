@@ -48,6 +48,8 @@ export type Branding = {
   privacyUrl: string | null;
   /** The name shown in the header, in page titles and in emails. */
   productName: string;
+  /** Signers are told documents come from the organization, not the person. */
+  sendAsOrganization: boolean;
   /** False when new accounts are not being accepted at all. */
   signupAvailable: boolean;
   supportAddress: string | null;
@@ -63,6 +65,7 @@ export const HOSTED_BRANDING: Branding = {
   organizationName: null,
   privacyUrl: "/privacy",
   productName: SIGNUDOC_NAME,
+  sendAsOrganization: false,
   signupAvailable: true,
   supportAddress: null,
   termsUrl: "/terms",
@@ -95,8 +98,42 @@ export function buildBranding(settings: ResolvedSettings): Branding {
     organizationName,
     privacyUrl: settings.privacyUrl,
     productName: organizationName ?? SIGNUDOC_NAME,
+    sendAsOrganization: settings.sendAsOrganization,
     signupAvailable,
     supportAddress: settings.supportAddress,
     termsUrl: settings.termsUrl,
   };
+}
+
+type SenderBranding = Pick<Branding, "organizationName" | "sendAsOrganization">;
+
+/** Whether signers see the organization's name in place of the sender's. */
+export function sendsAsOrganization(branding: SenderBranding): boolean {
+  return branding.sendAsOrganization && branding.organizationName !== null;
+}
+
+/**
+ * Who signers are told a document is from: the person who sent it, or the
+ * organization when an administrator chose that. The audit trail and the
+ * sender's own emails name the person either way.
+ */
+export function recipientSenderName(
+  branding: SenderBranding,
+  senderName: string,
+): string {
+  return sendsAsOrganization(branding) && branding.organizationName !== null
+    ? branding.organizationName
+    : senderName;
+}
+
+/**
+ * " through Acme Corp", for after "Ada sent you ...". Empty when the
+ * organization is the sender, so its name is not said twice.
+ */
+export function throughProduct(
+  branding: SenderBranding & Pick<Branding, "productName">,
+): string {
+  return sendsAsOrganization(branding)
+    ? ""
+    : ` through ${branding.productName}`;
 }

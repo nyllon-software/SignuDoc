@@ -27,6 +27,7 @@ export type OrganizationSettingsField =
   | "organizationName"
   | "privacyUrl"
   | "retentionDays"
+  | "sendAsOrganization"
   | "senderAddress"
   | "signupMode"
   | "supportAddress"
@@ -68,6 +69,8 @@ export type OrganizationSettingsView = {
   sessionMaxHours: number | null;
   /** Days, as typed. Empty keeps finished envelopes until deleted by hand. */
   retentionDays: string;
+  /** Signers see the organization's name, not the name of who sent it. */
+  sendAsOrganization: boolean;
   senderAddress: string;
   senderAddressFromEnv: boolean;
   signupMode: AppSettings["signupMode"];
@@ -98,6 +101,7 @@ export function toOrganizationSettingsView(
     sessionMaxHours: settings.sessionMaxHours,
     retentionDays:
       settings.retentionDays === null ? "" : String(settings.retentionDays),
+    sendAsOrganization: settings.sendAsOrganization,
     senderAddress: settings.senderAddress ?? "",
     senderAddressFromEnv: settings.senderAddressFromEnv,
     signupMode: settings.signupMode,
@@ -170,6 +174,8 @@ const organizationSettingsSchema = z.object({
       return typeof blank === "string" ? Number(blank) : blank;
     }, z.number().int().min(30).max(36_500).nullable())
     .default(null),
+  // Left out means unchanged.
+  sendAsOrganization: z.boolean().optional(),
   senderAddress: optionalEmail.default(null),
   signupMode: z.enum(SIGNUP_MODES),
   supportAddress: optionalEmail.default(null),
@@ -184,6 +190,7 @@ const FIELD_MESSAGES: Record<OrganizationSettingsField, string> = {
   organizationName: "Enter the name of your organization",
   privacyUrl: "Enter a full web address starting with https://",
   retentionDays: "Enter a number of days, 30 or more, or leave this empty",
+  sendAsOrganization: "Choose who documents come from",
   senderAddress: "Enter a valid email address, or leave this empty",
   signupMode: "Choose who can create an account",
   supportAddress: "Enter an email address people can write to for help",
@@ -219,6 +226,7 @@ function withoutLockedFields(
     delete input.consentAtFinish;
     delete input.consentDisclosure;
     delete input.privacyUrl;
+    delete input.sendAsOrganization;
     delete input.termsUrl;
   }
 
@@ -341,6 +349,9 @@ export async function updateOrganizationSettings(
                   ),
                 }),
             privacyUrl: input.privacyUrl,
+            ...(input.sendAsOrganization === undefined
+              ? {}
+              : { sendAsOrganization: input.sendAsOrganization }),
             termsUrl: input.termsUrl,
           }),
       ...(current.senderAddressFromEnv
@@ -362,6 +373,7 @@ const AUDITED_SETTINGS = [
   "organizationName",
   "privacyUrl",
   "retentionDays",
+  "sendAsOrganization",
   "senderAddress",
   "signupMode",
   "supportAddress",

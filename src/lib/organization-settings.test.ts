@@ -16,6 +16,7 @@ const stored: AppSettings = {
   allowedEmailDomains: ["acme.com"],
   brandColor: null,
   consentAtFinish: false,
+  sendAsOrganization: false,
   consentDisclosure: null,
   emailReadyAt: null,
   emailReadyVia: null,
@@ -38,6 +39,7 @@ const storedRow = {
   allowed_email_domains: stored.allowedEmailDomains,
   brand_color: stored.brandColor,
   consent_at_finish: stored.consentAtFinish,
+  send_as_organization: stored.sendAsOrganization,
   consent_disclosure: stored.consentDisclosure,
   email_ready_at: stored.emailReadyAt,
   logo_hash: stored.logoVersion,
@@ -511,4 +513,47 @@ test("a change to when signers agree is listed in the audit trail", () => {
   assert.deepEqual(diffSettings(stored, { ...stored, consentAtFinish: true }), {
     consentAtFinish: { from: false, to: true },
   });
+});
+
+test("documents come from the person unless an administrator chooses the organization", async () => {
+  const current = resolveSettings(stored, {});
+
+  assert.equal(toOrganizationSettingsView(current).sendAsOrganization, false);
+
+  const changed = await updateOrganizationSettings(
+    { ...form, sendAsOrganization: true },
+    current,
+    fakeDatabase().database,
+  );
+
+  assert.equal(changed.sendAsOrganization, true);
+  assert.deepEqual(diffSettings(stored, changed).sendAsOrganization, {
+    from: false,
+    to: true,
+  });
+
+  // A form that does not send the choice leaves it as it was.
+  const unchanged = await updateOrganizationSettings(
+    form,
+    resolveSettings({ ...stored, sendAsOrganization: true }, {}),
+    fakeDatabase({ ...storedRow, send_as_organization: true }).database,
+  );
+
+  assert.equal(unchanged.sendAsOrganization, true);
+});
+
+test("the hosted service always names the person", async () => {
+  const env = { HOSTED_MODE: "1" };
+  const result = await updateOrganizationSettings(
+    { ...form, sendAsOrganization: true },
+    resolveSettings(stored, env),
+    fakeDatabase().database,
+  );
+
+  assert.equal(result.sendAsOrganization, false);
+  assert.equal(
+    resolveSettings({ ...stored, sendAsOrganization: true }, env)
+      .sendAsOrganization,
+    false,
+  );
 });
