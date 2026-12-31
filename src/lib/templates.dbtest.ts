@@ -207,6 +207,15 @@ test("a template keeps the document, the fields and the order, and no one's name
       roleNames: ["Tenant", "Landlord"],
       setUpHref: null,
       sharedWithTeams: false,
+      textFields: [
+        {
+          label: "Unit number",
+          locked: false,
+          prefill: null,
+          required: false,
+          role: "Tenant",
+        },
+      ],
     },
   ]);
 

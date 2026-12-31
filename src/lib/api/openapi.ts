@@ -4,6 +4,7 @@
 // allowed values come from the app's own, so they cannot drift either.
 
 import { MAX_CHECKBOX_GROUP_BOXES, selectionRules } from "../field-choices.ts";
+import { MAX_FIELD_PREFILL_LENGTH } from "../field-prefill/prefill.ts";
 import { getMaxSignersPerEnvelope } from "../signer-limit.ts";
 import { dateFormats } from "../signing-date.ts";
 import {
@@ -288,6 +289,18 @@ export function buildOpenApiDocument(
                 "Whether the signer must complete this field. Always required for signature, initials, date and name fields (false is refused with 400); text, checkbox, number, dropdown and radio fields may set false. Ignored for grouped checkboxes, whose selectionRule decides it.",
               type: "boolean",
             },
+            locked: {
+              default: false,
+              description:
+                "Text fields with prefill only. The signer is shown the prefilled text and cannot change it: the field is signed with exactly that text.",
+              type: "boolean",
+            },
+            prefill: {
+              description:
+                "Text fields only. Text the field holds before the signer opens it, on one line. The signer can change or clear it unless locked is true. Sending is refused when it is too long to be read in the field's box.",
+              maxLength: MAX_FIELD_PREFILL_LENGTH,
+              type: "string",
+            },
             selectionCount: {
               description:
                 "Grouped checkboxes only, with a selectionRule other than all: the number of boxes the rule counts. The same on every box of the group.",
@@ -387,8 +400,34 @@ export function buildOpenApiDocument(
               items: { type: "string" },
               type: "array",
             },
+            textFields: {
+              description:
+                "Its text fields that have a label or prefilled text: what the prefill of POST /templates/{id}/envelopes can set, by label.",
+              items: {
+                properties: {
+                  label: { type: ["string", "null"] },
+                  locked: {
+                    description: "The signer cannot change the text.",
+                    type: "boolean",
+                  },
+                  prefill: {
+                    description:
+                      "The text the template fills in, or null when it leaves the field empty.",
+                    type: ["string", "null"],
+                  },
+                  required: { type: "boolean" },
+                  role: {
+                    description: "The role whose field it is.",
+                    type: ["string", "null"],
+                  },
+                },
+                required: ["label", "prefill", "locked", "required", "role"],
+                type: "object",
+              },
+              type: "array",
+            },
           },
-          required: ["object", "id", "name", "roles"],
+          required: ["object", "id", "name", "roles", "textFields"],
           type: "object",
         },
         Upload: {
@@ -826,6 +865,16 @@ export function buildOpenApiDocument(
                     metadata: {
                       description:
                         "Up to 2048 bytes of JSON, returned with the envelope.",
+                      type: "object",
+                    },
+                    prefill: {
+                      additionalProperties: {
+                        maxLength: MAX_FIELD_PREFILL_LENGTH,
+                        minLength: 1,
+                        type: "string",
+                      },
+                      description:
+                        "Prefilled text for this envelope, by the label of the template's text fields (see textFields of the template). Every text field with the label gets the text and keeps its lock. A label that no text field has is refused with 400.",
                       type: "object",
                     },
                     send: { $ref: "#/components/schemas/SendOptions" },

@@ -437,6 +437,8 @@ export async function exportSignerData(
           envelope_id AS "envelopeId",
           type,
           label,
+          -- What the sender filled in for them.
+          prefill,
           input_method AS "inputMethod",
           value,
           checked,

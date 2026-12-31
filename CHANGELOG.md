@@ -8,6 +8,20 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- A text field can hold text before its signer opens it. Under Place fields, a
+  text field has a label, "Prefilled text" and "The signer can't change it".
+  The list of fields on the signing page shows the label.
+  The signer can change or clear the text unless it is locked, and a locked
+  field is signed with exactly the sender's text. A text too long to be read
+  in its box is refused before anything is sent. Drafts, copies and templates
+  keep it, and the certificate says which fields the sender had filled in and
+  whether the signer changed them. Through the API, a field takes `prefill`
+  and `locked`, templates list their `textFields`, and an envelope from a
+  template can be given its own texts by label. A migration adds
+  `fields.prefill` and `fields.locked`.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

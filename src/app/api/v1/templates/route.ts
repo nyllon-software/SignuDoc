@@ -3,7 +3,7 @@ import { handleApi } from "@/lib/api/route";
 import { listTemplatesForUser } from "@/lib/templates";
 
 // The key's saved templates and those its teammates share, with their
-// roles in signing order.
+// roles in signing order and the text fields a caller can fill in.
 export async function GET(request: Request) {
   return handleApi(
     request,
@@ -21,6 +21,7 @@ export async function GET(request: Request) {
           owner: template.owner ? { email: template.owner.email } : null,
           roles: template.roleNames,
           shared: template.sharedWithTeams,
+          textFields: template.textFields,
         })),
         object: "list",
       });

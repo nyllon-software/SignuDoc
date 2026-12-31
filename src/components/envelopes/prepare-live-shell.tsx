@@ -44,6 +44,11 @@ import {
   selectionRuleNeedsAnswer,
   type SelectionRule,
 } from "@/lib/field-choices";
+import {
+  type PrefillPatch,
+  PrefillSettings,
+} from "@/components/envelopes/prefill-settings";
+import { describeTextField, prefillOf } from "@/lib/field-prefill/prefill";
 import { getInitials } from "@/lib/initials";
 import {
   releaseStaleFocusForCanvas,
@@ -113,8 +118,10 @@ type LiveFieldSource = Array<{
   height: number;
   id: string;
   label?: string;
+  locked?: boolean;
   options?: string[];
   page: number;
+  prefill?: string;
   required: boolean;
   selectionCount?: number;
   selectionRule?: SelectionRule;
@@ -183,6 +190,7 @@ type FieldEditorProps = {
   onSetDateFormat: (dateFormat: DateFormat) => void;
   onSetLabel: (label: string | undefined) => void;
   onSetOptions: (options: string[]) => void;
+  onSetPrefill: (patch: PrefillPatch) => void;
   onSetRequired: (required: boolean) => void;
   onSetSelection: (rule: SelectionRule, count: number) => void;
   onSignerChange: (signerId: string) => void;
@@ -364,6 +372,7 @@ function buildLiveFields(
     label: field.label,
     options: field.options ? [...field.options] : undefined,
     page: field.page,
+    ...prefillOf(field),
     required: field.required,
     selectionCount: field.selectionCount,
     selectionRule: field.selectionRule,
@@ -425,6 +434,7 @@ function buildFieldRequest(fields: readonly PrepareField[]) {
       label: field.label,
       options: field.type === "dropdown" ? (field.options ?? []) : undefined,
       page: field.page,
+      ...prefillOf(field),
       required: field.required,
       selectionCount: isGroupedCheckbox(field)
         ? field.selectionCount
@@ -650,6 +660,8 @@ function PrepareLiveShellContent({
           updateField(selectedField.id, { label }, setFields),
         onSetOptions: (options: string[]) =>
           updateField(selectedField.id, { options }, setFields),
+        onSetPrefill: (patch: PrefillPatch) =>
+          updateField(selectedField.id, patch, setFields),
         onSetRequired: (required: boolean) =>
           setFieldRequired(selectedField.id, required, setFields),
         onSetSelection: (rule: SelectionRule, count: number) =>
@@ -1345,7 +1357,8 @@ function PrepareLiveShellContent({
                               ? `Radio button: ${field.label}`
                               : field.type === "date" && field.dateFormat
                                 ? dateFormatLabels[field.dateFormat]
-                                : getFieldTool(field.type).placeholderLabel
+                                : (describeTextField(field) ??
+                                  getFieldTool(field.type).placeholderLabel)
                           }
                           onInteractionChange={setIsFieldInteracting}
                           onMove={(deltaX, deltaY) =>
@@ -1838,6 +1851,7 @@ function FieldEditor({
   onSetDateFormat,
   onSetLabel,
   onSetOptions,
+  onSetPrefill,
   onSetRequired,
   onSetSelection,
   onSignerChange,
@@ -2006,6 +2020,10 @@ function FieldEditor({
               + Add a button to this group
             </button>
           </div>
+        ) : null}
+
+        {field.type === "text" ? (
+          <PrefillSettings field={field} onChange={onSetPrefill} />
         ) : null}
 
         {field.type === "checkbox" && isCheckboxGroup ? (
@@ -2273,7 +2291,7 @@ function reassignField(
 
 function updateField(
   fieldId: string,
-  patch: Pick<Partial<PrepareField>, "label" | "options">,
+  patch: PrefillPatch & Pick<Partial<PrepareField>, "label" | "options">,
   setFields: Dispatch<SetStateAction<PrepareField[]>>,
 ) {
   setFields((currentFields) =>

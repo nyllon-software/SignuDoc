@@ -73,6 +73,12 @@ import {
   selectionBounds,
 } from "@/lib/field-choices";
 import { typedSignatureFontFamily } from "@/app/fonts";
+import {
+  getPrefilledTextValues,
+  hasOwnTextEntry,
+  LockedPrefillField,
+} from "@/components/signing/prefilled-text";
+import { isLockedPrefill } from "@/lib/field-prefill/prefill";
 import { getInitials } from "@/lib/initials";
 import {
   SignatureImageError,
@@ -322,9 +328,24 @@ function hasInvalidNumber(
 }
 
 // Typed answers are checked against their box on the document while the
-// signer types, the same way signing checks them when they finish.
+// signer types, the same way signing checks them when they finish. A locked
+// field has the sender's text, which the signer could not shorten.
 function isTypedAnswerField(field: SigningCurrentField): boolean {
-  return field.type === "text" || field.type === "number";
+  return (
+    (field.type === "text" || field.type === "number") &&
+    !isLockedPrefill(field)
+  );
+}
+
+/**
+ * A field in the list: by the sender's name for it, or else its kind. A group
+ * of buttons or boxes is one row, which the name of its first does not stand
+ * for.
+ */
+function getListName(field: SigningCurrentField) {
+  const name = field.groupId === undefined ? field.label?.trim() : undefined;
+
+  return name || getSummaryLabel(field);
 }
 
 function getSummaryLabel(field: SigningCurrentField) {
@@ -678,7 +699,9 @@ export function SigningLiveShell({
   const [signatureModal, setSignatureModal] =
     useState<SignatureModalState | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [textValues, setTextValues] = useState<Record<string, string>>({});
+  const [textValues, setTextValues] = useState<Record<string, string>>(() =>
+    getPrefilledTextValues(record.currentSignerFields),
+  );
   // Text answers too long for their box on the finished document, with how
   // many characters would fit. Checked on the server as the signer types,
   // with the fonts the document is drawn with.
@@ -738,7 +761,7 @@ export function SigningLiveShell({
   const hasUnsubmittedEntries =
     !hasDeclined &&
     (Object.keys(signatureValues).length > 0 ||
-      Object.values(textValues).some((value) => value.trim().length > 0) ||
+      hasOwnTextEntry(record.currentSignerFields, textValues) ||
       Object.values(checkboxValues).some(Boolean));
   const leavingOnPurposeRef = useRef(false);
 
@@ -1580,7 +1603,7 @@ export function SigningLiveShell({
                     )}
                     isInvalid={isInvalidEntry(field)}
                     key={field.id}
-                    label={`${getSummaryLabel(field)} · Page ${field.page}`}
+                    label={`${getListName(field)} · Page ${field.page}`}
                     value={getCompletionValue(
                       field,
                       record.currentSignerFields,
@@ -2200,6 +2223,17 @@ function CurrentSignerField({
           text={value}
         />
       </div>
+    );
+  }
+
+  if (isLockedPrefill(field)) {
+    return (
+      <LockedPrefillField
+        fieldId={field.id}
+        frame={frame}
+        label={getFieldLabel(field)}
+        text={textValue}
+      />
     );
   }
 
@@ -2959,7 +2993,9 @@ function FieldStatusRow({
   return (
     <div className="well flex items-center justify-between gap-3 rounded-xl px-3.5 py-3">
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-(--tertiary)">{label}</p>
+        <p className="text-xs font-semibold wrap-anywhere text-(--tertiary)">
+          {label}
+        </p>
         <p className="mt-0.5 truncate text-sm font-semibold text-(--fg)">
           {value}
         </p>

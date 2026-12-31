@@ -14,6 +14,7 @@ import {
   optionalTrimmedString,
   unixTimestampSchema,
 } from "./common.ts";
+import { signingPrefillShape } from "../field-prefill/schema.ts";
 import { dateFormats } from "../signing-date.ts";
 
 export const signingUnavailableStateSchema = z.enum([
@@ -47,6 +48,7 @@ const signingFieldBaseSchema = z.object({
 });
 
 export const signingCurrentFieldSchema = signingFieldBaseSchema.extend({
+  ...signingPrefillShape,
   signerName: nameSchema,
 });
 

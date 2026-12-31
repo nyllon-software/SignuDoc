@@ -183,6 +183,23 @@ Things to know:
   sending it is refused until each signer has one. The API cannot change a
   draft's fields, so add the missing ones in the web app, or delete the draft
   and create it again.
+- **Prefilled text.** A `text` field can have a `prefill`: text the field
+  holds before the signer opens it, on one line, of up to 5,000 characters.
+  The signer can change or clear it. With `"locked": true` as well, the signer
+  is shown the text and cannot change it, and the field is signed with exactly
+  that text, whatever the signing page sends. `prefill` on any other type of
+  field, and `locked` without a `prefill`, are refused with 400. Sending is
+  refused with 400, naming the field, when a prefilled text is too long to be
+  read in its box: make the box bigger or the text shorter. Until the field's
+  signer has signed, only that signer is shown the text. The others see it
+  once that signer has signed, like everything else that signer entered, so
+  put text everyone must read before signing on a field of the first signer.
+  An envelope from a template can be given its own texts, by the label a text
+  field has in the editor: `"prefill": {"Company name": "Acme Ltd"}` sets every
+  text field with that label, and a field keeps its lock. The label has to
+  match exactly, and one that no text field has is refused with 400. The
+  template's `textFields` lists the labels, with their `prefill`, `locked`,
+  `required` and `role`.
 - **Sending** needs `"permittedUseConfirmed": true`: your app confirms, as the
   web app's send button asks a person to, that the envelope is an ordinary
   business agreement and not one of the kinds of document that the law does
@@ -311,8 +328,8 @@ To know when something happens without asking again and again, use
 | `GET /api/v1/envelopes/{id}/files/signed`                   | read   | The signed PDF.                                                                                                                                                                                         |
 | `GET /api/v1/envelopes/{id}/files/certificate`              | read   | The certificate of completion.                                                                                                                                                                          |
 | `POST /api/v1/uploads`                                      | write  | An upload URL for a PDF over 4 MB.                                                                                                                                                                      |
-| `GET /api/v1/templates`                                     | read   | Saved templates, and those shared by people on the key owner's teams, with their roles in signing order, `shared`, and `owner` (`email`, or null for the key owner's own).                              |
-| `POST /api/v1/templates/{id}/envelopes`                     | write  | An envelope from a template: `title`, `signers` (`name`, `email`, and `signatureMeaning` on Part 11 installs, one per role in order), and optionally `metadata` and `send`. Takes an `Idempotency-Key`. |
+| `GET /api/v1/templates`                                     | read   | Saved templates, and those shared by people on the key owner's teams, with their roles in signing order, `textFields`, `shared`, and `owner` (`email`, or null for the key owner's own).                |
+| `POST /api/v1/templates/{id}/envelopes`                     | write  | An envelope from a template: `title`, `signers` (`name`, `email`, `signatureMeaning` in Part 11 mode, one per role, in order), optionally `prefill`, `metadata` and `send`. Takes an `Idempotency-Key`. |
 | `GET /api/v1/webhook-deliveries`                            | read   | Webhook deliveries, newest first, with the payload each carried: `?since=` (ISO time), `?type=`, `?status=`, `?limit=`, `?cursor=`. See [Webhooks](#webhooks).                                          |
 | `GET /api/v1/openapi.json`                                  | none   | The OpenAPI 3.1 description of all of this, for code generators and API tools.                                                                                                                          |
 

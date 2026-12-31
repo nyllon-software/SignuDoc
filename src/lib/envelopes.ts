@@ -154,6 +154,8 @@ import {
 import { findSignNowSigner } from "./sign-now.ts";
 import { escapeHtml } from "./utils/html.ts";
 import { hasEmbedOrigins, isEmbeddedEnvelope } from "./embedding.ts";
+import { prefillOf, storedPrefill } from "./field-prefill/prefill.ts";
+import { findUnreadablePrefill } from "./field-prefill/readable.ts";
 import { releaseSentWebhook } from "./webhooks/outbox.ts";
 import { type DateFormat } from "./signing-date.ts";
 
@@ -309,8 +311,10 @@ type FieldRow = {
   imageKey: string | null;
   inputMethod: FieldRecord["inputMethod"] | null;
   label: string | null;
+  locked: boolean;
   options: string[] | null;
   page: number;
+  prefill: string | null;
   required: boolean;
   signerId: string;
   submittedAt: number | null;
@@ -1072,6 +1076,8 @@ export async function copyEnvelopeToDraft(
       }
 
       for (const [index, field] of fields.entries()) {
+        const { locked, prefill } = storedPrefill(field);
+
         await tx.query(
           `
             INSERT INTO fields (
@@ -1097,9 +1103,11 @@ export async function copyEnvelopeToDraft(
               group_id,
               date_format,
               selection_rule,
-              selection_count
+              selection_count,
+              prefill,
+              locked
             ) VALUES (
-              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15, $16, $17, $18
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15, $16, $17, $18, $19, $20
             )
           `,
           [
@@ -1123,6 +1131,8 @@ export async function copyEnvelopeToDraft(
             field.type === "date" ? (field.dateFormat ?? null) : null,
             field.selectionRule ?? null,
             field.selectionCount ?? null,
+            prefill,
+            locked,
           ],
         );
       }
@@ -1197,6 +1207,7 @@ function mapFieldRow(row: FieldRow): PersistedFieldRecord {
     width: row.width,
     x: row.x,
     y: row.y,
+    ...prefillOf(row),
   }) as PersistedFieldRecord;
 }
 
@@ -1492,6 +1503,8 @@ async function listFieldsForEnvelopeIds(
         selection_rule AS "selectionRule",
         selection_count AS "selectionCount",
         date_format AS "dateFormat",
+        prefill,
+        locked,
         submitted_at AS "submittedAt",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -2915,6 +2928,16 @@ export async function sendDraftEnvelope(
 
   if (unreadableDropdown) {
     throw new EnvelopeMutationError(unreadableDropdown, 400);
+  }
+
+  const unreadablePrefill = await findUnreadablePrefill(
+    signers,
+    fields,
+    await listEnvelopePagesForEnvelopeId(envelopeId, database),
+  );
+
+  if (unreadablePrefill) {
+    throw new EnvelopeMutationError(unreadablePrefill, 400);
   }
 
   // In Part 11 mode each signer signs with their own verified account, and
@@ -4597,6 +4620,8 @@ export async function replaceDraftEnvelopeFields(
     );
 
     for (const [index, field] of preparedFields.entries()) {
+      const { locked, prefill } = storedPrefill(field);
+
       await tx.query(
         `
           INSERT INTO fields (
@@ -4622,9 +4647,11 @@ export async function replaceDraftEnvelopeFields(
             group_id,
             date_format,
             selection_rule,
-            selection_count
+            selection_count,
+            prefill,
+            locked
           ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15, $16, $17, $18
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15, $16, $17, $18, $19, $20
           )
         `,
         [
@@ -4648,6 +4675,8 @@ export async function replaceDraftEnvelopeFields(
           field.type === "date" ? (field.dateFormat ?? null) : null,
           field.selectionRule ?? null,
           field.selectionCount ?? null,
+          prefill,
+          locked,
         ],
       );
     }
