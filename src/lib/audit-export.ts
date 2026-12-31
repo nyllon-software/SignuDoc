@@ -5,6 +5,7 @@ import {
   queryOne,
 } from "./db/connection.ts";
 import {
+  describeDocumentReplacedEvidence,
   describeSignerCorrectedEvent,
   verifyAuditChain,
 } from "./services/audit.ts";
@@ -141,14 +142,20 @@ export async function exportEnvelopeAuditCsv(
     ...rows.map((row) => [
       row.sequence,
       isoTime(row.createdAt),
-      row.event === "signer_corrected" ? "Signer corrected" : row.event,
+      row.event === "signer_corrected"
+        ? "Signer corrected"
+        : row.event === "document_replaced"
+          ? "Document replaced"
+          : row.event,
       row.actorType,
       row.actorEmail,
       row.ipAddress,
       row.userAgent,
       row.event === "signer_corrected"
         ? describeSignerCorrectedEvent(row.metadata)
-        : row.metadata,
+        : row.event === "document_replaced"
+          ? describeDocumentReplacedEvidence(row.metadata ?? {}).join("; ")
+          : row.metadata,
       row.id,
       row.prevHash,
       row.rowHash,

@@ -23,6 +23,8 @@ import {
   describeChoiceFieldProblem,
   findChoiceFieldProblem,
 } from "./field-choices.ts";
+import { DOCUMENT_REPLACED_MESSAGE } from "./document-versions/keys.ts";
+import { readBrowserCopyName } from "./document-versions/versions.ts";
 import { sharesTeamCondition } from "./envelope-access.ts";
 import { fieldPlacementListSchema } from "./schemas/field.ts";
 import {
@@ -559,6 +561,7 @@ export async function saveEnvelopeAsTemplate(
   }: TemplateOptions = {},
 ): Promise<SavedTemplate> {
   const parsedInput = saveTemplateSchema.parse(input);
+  const documentName = await readBrowserCopyName(envelopeId, database);
   const envelope = await getPrepareEnvelopeDataForUser(userId, envelopeId, {
     database,
   });
@@ -653,6 +656,11 @@ export async function saveEnvelopeAsTemplate(
     }
 
     throw error;
+  }
+
+  // The fields and pages are of the document that was read.
+  if ((await readBrowserCopyName(envelopeId, database)) !== documentName) {
+    throw new TemplateError(DOCUMENT_REPLACED_MESSAGE, 409);
   }
 
   return storeNewTemplate(

@@ -187,7 +187,11 @@ export async function PUT(
       access?.ownerUserId ?? session.user.id,
       id,
       body,
-      { database: getDb() },
+      {
+        database: getDb(),
+        // Which document it is of, once that was replaced.
+        document: new URL(request.url).searchParams.get("document") ?? id,
+      },
     );
 
     return new Response(null, { headers: privateNoStore, status: 204 });
