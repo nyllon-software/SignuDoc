@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/v1/templates` gives the ids of each template's roles, `roleIds`,
+  and `POST /api/v1/templates/{id}/envelopes` takes them. An app that keeps a
+  template's id can say which roles it means its signers for: when a role was
+  added, removed or moved since, the call is refused with 409 instead of
+  giving people each other's fields. A role that was only renamed is still
+  the same one.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

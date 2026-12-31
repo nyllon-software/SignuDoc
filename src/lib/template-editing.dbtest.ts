@@ -299,6 +299,67 @@ test("roles are named and put in order; a role that goes or approves loses its f
   );
 });
 
+test("a caller that knows the roles' ids is refused after a new order, not after a new name", async () => {
+  const userId = await createUser();
+  const template = await upload(userId);
+  const saveRoles = (roles: unknown[]) =>
+    replaceTemplateRoles(userId, template.id, { roles }, database);
+  const { roles } = await saveRoles([{ name: "Client" }, { name: "Us" }]);
+  const [client, us] = roles;
+
+  await replaceTemplateFields(
+    userId,
+    template.id,
+    {
+      fields: [
+        field(client!.id, "signature", 0.1),
+        field(us!.id, "signature", 0.2),
+      ],
+    },
+    database,
+  );
+
+  const [listed] = await listTemplatesForUser(userId, database);
+  const roleIds = listed!.roleIds;
+  const start = () =>
+    createDraftFromTemplate(
+      userId,
+      template.id,
+      {
+        roleIds,
+        signers: [
+          { email: "casey@example.test", name: "Casey Client" },
+          { email: "sam@example.test", name: "Sam Sender" },
+        ],
+        title: "Agreement",
+      },
+      { database, storageService },
+    );
+
+  assert.deepEqual(roleIds, [client!.id, us!.id]);
+  await start();
+
+  await saveRoles([
+    { id: client!.id, name: "Customer" },
+    { id: us!.id, name: "Us" },
+  ]);
+
+  const [renamed] = await listTemplatesForUser(userId, database);
+
+  assert.deepEqual(renamed!.roleNames, ["Customer", "Us"]);
+  assert.deepEqual(renamed!.roleIds, roleIds);
+  await start();
+
+  await saveRoles([
+    { id: us!.id, name: "Us" },
+    { id: client!.id, name: "Customer" },
+  ]);
+  await assert.rejects(
+    start(),
+    assertTemplateError(409, /signers changed in the meantime/),
+  );
+});
+
 test("fields are saved like a draft's: never over a newer list, on a page, for a role that signs", async () => {
   const userId = await createUser();
   const template = await upload(userId);

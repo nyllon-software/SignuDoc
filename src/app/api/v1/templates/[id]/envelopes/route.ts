@@ -35,6 +35,9 @@ const bodySchema = z
         { message: "Metadata must be at most 2048 bytes of JSON." },
       )
       .optional(),
+    // The roles as the caller knows them. createDraftFromTemplate refuses
+    // when the template has others, or another order, by now.
+    roleIds: z.array(z.string()).optional(),
     send: apiSendOptionsSchema.optional(),
     signers: z
       .array(
@@ -100,6 +103,7 @@ export async function POST(request: Request, context: Context) {
         text,
         async (remember) => {
           const draft = await createDraftFromTemplate(api.actor.userId, id, {
+            roleIds: body.data.roleIds,
             signers: body.data.signers,
             title: body.data.title,
           });
