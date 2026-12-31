@@ -500,6 +500,22 @@ Part 11 mode are refused, because your app is the check. They get no
 reminders (`/remind` answers 409) and their signers cannot be corrected
 after sending; void and send a new one instead.
 
+With several signers you can have only the first step sign in your app and
+SignuDoc email the rest, for example a client who signs on your site and a
+colleague who countersigns:
+
+```json
+"send": {
+  "delivery": "embedded",
+  "emailLaterSteps": true,
+  "permittedUseConfirmed": true
+}
+```
+
+Every signer after the first step then gets the ordinary invitation when
+their turn comes. They can be reminded with `/remind` once it is their
+turn, and `embed-link` answers 409 for them.
+
 ### Show the signing page
 
 When it is a signer's turn (their `status` is `notified`), ask for a link:

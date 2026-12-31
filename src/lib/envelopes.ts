@@ -154,6 +154,10 @@ import {
 import { findSignNowSigner } from "./sign-now.ts";
 import { escapeHtml } from "./utils/html.ts";
 import { hasEmbedOrigins, isEmbeddedEnvelope } from "./embedding.ts";
+import {
+  describeLaterStepsProblem,
+  markLaterSigners,
+} from "./embedded-later-steps.ts";
 import { releaseSentWebhook } from "./webhooks/outbox.ts";
 import { type DateFormat } from "./signing-date.ts";
 
@@ -179,6 +183,8 @@ type SendDraftEnvelopeInput = {
    * invitations or reminders are emailed. API only. "email" by default.
    */
   delivery?: "email" | "embedded";
+  /** Only with "embedded": signers after the first step are emailed. */
+  emailLaterSteps?: boolean;
   /** How many days signers get. The default applies when left out. */
   expiresInDays?: number;
   /** Days between automatic reminders. Null or left out means none. */
@@ -2917,6 +2923,12 @@ export async function sendDraftEnvelope(
     throw new EnvelopeMutationError(unreadableDropdown, 400);
   }
 
+  const laterStepsProblem = describeLaterStepsProblem(input);
+
+  if (laterStepsProblem) {
+    throw new EnvelopeMutationError(laterStepsProblem, 400);
+  }
+
   // In Part 11 mode each signer signs with their own verified account, and
   // the envelope keeps that rule even if the mode is turned off later.
   const part11 = (await readStoredSettings(database))?.part11Mode ?? false;
@@ -3229,6 +3241,10 @@ export async function sendDraftEnvelope(
           `UPDATE envelopes SET delivery = 'embedded' WHERE id = $1`,
           [envelopeId],
         );
+
+        if (input.emailLaterSteps) {
+          await markLaterSigners(tx, envelopeId, firstSigners);
+        }
       }
 
       if (part11) {
@@ -3308,6 +3324,7 @@ export async function sendDraftEnvelope(
           metadata: {
             ...(input.apiKeyId ? { apiKeyId: input.apiKeyId } : {}),
             ...(delivery === "embedded" ? { delivery } : {}),
+            ...(input.emailLaterSteps ? { emailLaterSteps: true } : {}),
             // The send route refuses a send without this confirmation.
             expiresAt,
             reminderIntervalDays,

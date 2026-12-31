@@ -146,6 +146,7 @@ function request(
   options: {
     accessCode?: string;
     delivery?: string;
+    emailLaterSteps?: boolean;
     reminderIntervalDays?: number | null;
   } = {},
 ) {
@@ -175,6 +176,7 @@ function request(
     send: {
       delivery: options.delivery ?? "embedded",
       permittedUseConfirmed: true,
+      ...(options.emailLaterSteps ? { emailLaterSteps: true } : {}),
       ...(options.reminderIntervalDays !== undefined
         ? { reminderIntervalDays: options.reminderIntervalDays }
         : {}),
@@ -521,6 +523,96 @@ test("signers of an embedded envelope who share a step each get a link, and the 
   assert.equal(statuses.rows[0]?.status, "notified");
   assert.equal(await invitationsTo(third!.email), 0);
   assert.ok(await linkFor(admin, envelope.id, third!.id));
+});
+
+test("with emailLaterSteps the first signer signs in the app and the next one is emailed", async () => {
+  const admin = await createAdmin();
+
+  await addEmbedOrigin(admin, ORIGIN, { database });
+
+  const envelope = await create(admin, { emailLaterSteps: true });
+  const [first, second] = envelope.signers;
+  const nudge = () =>
+    sendManualEnvelopeNudge(
+      admin.userId,
+      envelope.id,
+      { senderEmail: admin.email, senderName: admin.name },
+      { database },
+    );
+
+  assert.equal(envelope.delivery, "embedded");
+  assert.equal(await invitationsTo(first!.email), 0);
+  assert.equal(await invitationsTo(second!.email), 0);
+  // The first signer signs in the app, which holds their link.
+  await assert.rejects(
+    nudge(),
+    (error: unknown) =>
+      error instanceof ReminderMutationError && error.statusCode === 409,
+  );
+
+  const token = await linkFor(admin, envelope.id, first!.id);
+  const field = await database.query<{ id: string }>(
+    `select id from fields where envelope_id = $1 and signer_id = $2`,
+    [envelope.id, first!.id],
+  );
+
+  assert.deepEqual(await openEmbedLink(token, ORIGIN, database), { ok: true });
+  await recordSignerConsent(
+    token,
+    { disclosureVersion: ELECTRONIC_RECORDS_DISCLOSURE_VERSION },
+    { database },
+  );
+  await submitSigningForToken(
+    token,
+    {
+      clientTimezoneOffsetMinutes: 0,
+      fields: [
+        {
+          fieldId: field.rows[0]!.id,
+          imageDataUrl: DRAWN_SIGNATURE,
+          inputMethod: "drawn",
+          type: "signature",
+        },
+      ],
+    },
+    { database },
+  );
+
+  // The next signer is emailed an ordinary link, which lasts as long as
+  // any other emailed one, and the app gets none for them.
+  assert.equal(await invitationsTo(second!.email), 1);
+  await assert.rejects(
+    linkFor(admin, envelope.id, second!.id),
+    (error: unknown) =>
+      error instanceof EmbeddingError &&
+      error.statusCode === 409 &&
+      /by email/.test(error.message),
+  );
+
+  const waiting = await database.query<{ expiresAt: number; status: string }>(
+    `select status, signing_token_expires_at as "expiresAt" from signers where id = $1`,
+    [second!.id],
+  );
+
+  assert.equal(waiting.rows[0]?.status, "notified");
+  assert.ok(waiting.rows[0]!.expiresAt - Date.now() / 1000 > 24 * 60 * 60);
+  // A signature made from that email is not evidence of the app.
+  assert.ok(await readEmbedEvidence(envelope.id, first!.id, database));
+  assert.equal(
+    await readEmbedEvidence(envelope.id, second!.id, database),
+    null,
+  );
+  assert.equal((await nudge()).signerId, second!.id);
+});
+
+test("emailLaterSteps is refused on an emailed envelope", async () => {
+  const admin = await createAdmin();
+
+  await assert.rejects(
+    create(admin, { delivery: "email", emailLaterSteps: true }),
+    (error: unknown) =>
+      error instanceof EnvelopeMutationError && error.statusCode === 400,
+  );
 });
 
 test("an embedded link not opened in time stops working", async () => {

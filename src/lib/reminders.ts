@@ -38,6 +38,10 @@ import {
 } from "./services/signing-invitation-email.ts";
 import { findSignersSharingEmailOrNone } from "./signers-sharing-email.ts";
 import { isEmbeddedEnvelope } from "./embedding.ts";
+import {
+  isEmailedSigner,
+  isWaitingOnEmailedSigner,
+} from "./embedded-later-steps.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
 import {
   formatReminderAvailableAt,
@@ -425,8 +429,12 @@ async function persistReminder(
 
     // Checked again under the lock: the envelope may have been sent for
     // another app to sign since the early check, and a reminder would
-    // retire the link that app holds.
-    if (persistedEnvelope.delivery === "embedded") {
+    // retire the link that app holds. A later signer who was emailed their
+    // link has none there.
+    if (
+      persistedEnvelope.delivery === "embedded" &&
+      !(await isEmailedSigner(signer.id, tx))
+    ) {
       throw new ReminderMutationError(
         "This envelope is signed in another app, so SignuDoc does not email its signers.",
         409,
@@ -727,8 +735,12 @@ export async function sendManualEnvelopeNudge(
   }: SendReminderOptions = {},
 ) {
   // Its signers sign in another app, which reminds them itself. A reminder
-  // would also retire the link that app holds.
-  if (await isEmbeddedEnvelope(envelopeId, database, userId)) {
+  // would also retire the link that app holds. Later signers who were
+  // emailed their link can be reminded.
+  if (
+    (await isEmbeddedEnvelope(envelopeId, database, userId)) &&
+    !(await isWaitingOnEmailedSigner(envelopeId, database))
+  ) {
     throw new ReminderMutationError(
       "This envelope is signed in another app, so SignuDoc does not email its signers.",
       409,

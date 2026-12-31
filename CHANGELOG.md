@@ -8,6 +8,13 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- An envelope sent for embedded signing can email its later signers. With
+  `"emailLaterSteps": true` beside `"delivery": "embedded"`, the first step
+  signs inside your app, and every later signer gets the ordinary invitation
+  when their turn comes and can be reminded. One database migration.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

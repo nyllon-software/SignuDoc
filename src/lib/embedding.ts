@@ -11,6 +11,7 @@ import { issueSigningLink } from "./services/signing-links.ts";
 import { recordSystemAuditEvent } from "./services/system-audit.ts";
 import type { EnvSource } from "./utils/env.ts";
 import { parseEmbedOrigin } from "./embed-origin.ts";
+import { isEmailedSigner } from "./embedded-later-steps.ts";
 
 export { httpEmbedOriginsAllowed, parseEmbedOrigin } from "./embed-origin.ts";
 
@@ -21,7 +22,8 @@ export { httpEmbedOriginsAllowed, parseEmbedOrigin } from "./embed-origin.ts";
 //
 // - An administrator lists the sites allowed to frame signing pages.
 // - An envelope sent through the API with delivery "embedded" emails no
-//   invitations or reminders.
+//   invitations or reminders, except to later signers when it is sent with
+//   emailLaterSteps (embedded-later-steps.ts).
 // - For each signer whose turn it is, the app asks the API for a link made
 //   for one of those sites. Each request replaces the last link. A link
 //   not opened within 15 minutes stops working; once opened it lasts for
@@ -323,6 +325,13 @@ export async function issueEmbedLink(
       throw new EmbeddingError("Signer not found.", 404);
     }
 
+    if (await isEmailedSigner(input.signerId, tx)) {
+      throw new EmbeddingError(
+        "This signer gets their link by email: the envelope was sent with emailLaterSteps.",
+        409,
+      );
+    }
+
     if (signer.status !== "notified") {
       throw new EmbeddingError(
         signer.status === "pending"
@@ -422,7 +431,11 @@ export async function openEmbedLink(
     return { ok: false, reason: "unknown" };
   }
 
-  if (row.delivery !== "embedded") {
+  // A later signer can have been emailed their link instead.
+  if (
+    row.delivery !== "embedded" ||
+    (await isEmailedSigner(row.id, database))
+  ) {
     return { ok: false, reason: "not_embedded" };
   }
 
@@ -506,7 +519,8 @@ export async function readEmbedEvidence(
     [envelopeId, signerId],
   );
 
-  return row?.delivery === "embedded"
+  return row?.delivery === "embedded" &&
+    !(await isEmailedSigner(signerId, database))
     ? { apiKeyName: row.apiKeyName, origin: row.origin }
     : null;
 }
