@@ -68,6 +68,80 @@ export function describeSignerCorrectedEvent(
   return `Signer corrected from ${formatSignerPerson(previousName, previousEmail)} to ${formatSignerPerson(name, email)}`;
 }
 
+function describeCount(value: unknown, thing: string): string | null {
+  return typeof value === "number"
+    ? `${String(value)} ${thing}${value === 1 ? "" : "s"}`
+    : null;
+}
+
+/** Something with what is known about it in brackets. */
+function withDetails(name: string, ...details: (string | null)[]): string {
+  const known = details.filter(Boolean).join(", ");
+
+  return known ? `${name} (${known})` : name;
+}
+
+/** Plain words for a document_replaced audit event. */
+export function describeDocumentReplacedEvent(
+  metadata: Record<string, unknown> | null | undefined,
+): string {
+  const before = readMetadataString(metadata, "previousFilename");
+  const after = readMetadataString(metadata, "filename");
+
+  const reason = readMetadataString(metadata, "reason");
+  const files =
+    before && after
+      ? `Document replaced: ${withDetails(before, describeCount(metadata?.previousPageCount, "page"))} by ${withDetails(after, describeCount(metadata?.pageCount, "page"))}`
+      : "Document replaced";
+
+  return reason ? `${files} — ${reason}` : files;
+}
+
+/**
+ * Both files by what they contain, for the certificate. The one the signers
+ * get leaves the names out.
+ */
+export function describeDocumentReplacedEvidence(
+  metadata: Record<string, unknown>,
+): string[] {
+  const { removedFields, version, whileSent } = metadata;
+  const reason = readMetadataString(metadata, "reason");
+
+  if (typeof version !== "number") {
+    return [];
+  }
+
+  const describeFile = (number: number, prefix: "" | "previous") => {
+    const key = (name: string) =>
+      prefix
+        ? `${prefix}${name[0]?.toUpperCase() ?? ""}${name.slice(1)}`
+        : name;
+    const sha256 = readMetadataString(metadata, key("sha256"));
+
+    return withDetails(
+      `version ${String(number)}`,
+      readMetadataString(metadata, key("filename")),
+      describeCount(metadata[key("pageCount")], "page"),
+      sha256 ? `SHA-256 ${sha256}` : null,
+    );
+  };
+
+  return [
+    `${describeFile(version - 1, "previous")} replaced by ${describeFile(version, "")}`,
+    ...(typeof removedFields === "number" && removedFields > 0
+      ? [
+          `${describeCount(removedFields, "field") ?? ""} removed with the pages`,
+        ]
+      : []),
+    ...(reason ? [`reason: ${reason}`] : []),
+    ...(whileSent === true
+      ? [
+          "replaced while out for signature, before anyone had signed; earlier signing links and agreements to sign electronically no longer counted",
+        ]
+      : []),
+  ];
+}
+
 export type RecordAuditEventInput = {
   /** Given when the event was already shown on a certificate under this id. */
   id?: string;

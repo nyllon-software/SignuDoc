@@ -20,6 +20,7 @@ const WEBHOOK_DOCS_URL =
 const EVENT_LABELS: Record<WebhookEventType, string> = {
   "envelope.completed": "Completed",
   "envelope.declined": "Declined",
+  "envelope.document_replaced": "Document replaced",
   "envelope.expired": "Expired",
   "envelope.sent": "Sent",
   "envelope.voided": "Voided",

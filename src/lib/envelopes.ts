@@ -83,6 +83,7 @@ import { getBranding, readStoredSettings } from "./settings.ts";
 import { type RecipientRole, type SignatureMeaning } from "./types/domain.ts";
 import { importPdfDocument } from "./services/document-import.ts";
 import {
+  describeDocumentReplacedEvent,
   describeSignerCorrectedEvent,
   listAuditEventsForEnvelope,
   lockEnvelopeAuditChain,
@@ -151,6 +152,11 @@ import {
   SigningStepError,
   type SteppedSigner,
 } from "./signing-steps.ts";
+import {
+  browserCopyName,
+  DOCUMENT_REPLACED_MESSAGE,
+} from "./document-versions/keys.ts";
+import { deleteFiles, listEarlierFiles } from "./document-versions/versions.ts";
 import { findSignNowSigner } from "./sign-now.ts";
 import { escapeHtml } from "./utils/html.ts";
 import { hasEmbedOrigins, isEmbeddedEnvelope } from "./embedding.ts";
@@ -237,6 +243,8 @@ type SendDraftEnvelopeOptions = {
     copyRecipients: readonly ExpectedRecipient[];
     signers: readonly ExpectedRecipient[];
   };
+  /** The SHA-256 of the document the sender reviewed. */
+  expectedDocument?: string;
 };
 
 export const draftRecipientsChangedMessage =
@@ -417,6 +425,8 @@ export type ReviewEnvelopeData = {
   signingProvider: { name: string } | null;
   copyRecipients: readonly CopyRecipientRecord[];
   disabledReason: string | null;
+  /** Sent back with the send, which is refused for another document. */
+  documentSha256: string;
   envelopeId: string;
   filename: string;
   isEmpty: boolean;
@@ -635,6 +645,7 @@ const TIMELINE_TONE_MAP: Record<
   created: "accent",
   deadline_changed: "neutral",
   declined: "danger",
+  document_replaced: "neutral",
   email_sent: "neutral",
   expired: "danger",
   reauthentication_failed: "danger",
@@ -892,6 +903,12 @@ export async function copyEnvelopeToDraft(
           "Draft envelopes cannot be copied.",
           409,
         );
+      }
+
+      // A send that failed made it a draft again for a moment, and its
+      // document was replaced then.
+      if (source.sourcePdfKey !== envelope.sourcePdfKey) {
+        throw new EnvelopeMutationError(DOCUMENT_REPLACED_MESSAGE, 409);
       }
 
       const pages = await listEnvelopePagesForEnvelopeId(sourceEnvelopeId, tx);
@@ -1955,6 +1972,8 @@ export function buildTimelineDescription(event: AuditEventRecord): string {
       return "Deadline passed before everyone signed";
     case "signer_corrected":
       return describeSignerCorrectedEvent(event.metadata);
+    case "document_replaced":
+      return describeDocumentReplacedEvent(event.metadata);
     default:
       return event.event;
   }
@@ -2513,6 +2532,10 @@ export async function getDraftEnvelopeDocumentForUser(
  * does not, and a browser is told its copy is still good by the envelope
  * alone (buildThumbnailEtag), which only holds while the picture stays the
  * same.
+ *
+ * A draft's document can be replaced, and then has another name for its
+ * picture (browserCopyName). A picture that does not give that name may be of
+ * the earlier document, so it is refused.
  */
 export async function saveEnvelopeThumbnailForUser(
   userId: string,
@@ -2520,9 +2543,11 @@ export async function saveEnvelopeThumbnailForUser(
   body: Uint8Array,
   {
     database = getDb(),
+    document = envelopeId,
     storageService = createStorageService(),
   }: {
     database?: DbExecutor;
+    document?: string;
     storageService?: StorageService;
   } = {},
 ): Promise<void> {
@@ -2532,6 +2557,10 @@ export async function saveEnvelopeThumbnailForUser(
 
   if (!envelope) {
     throw new EnvelopeDocumentAccessError("Envelope not found.", 404);
+  }
+
+  if (document !== browserCopyName(envelope.id, envelope.sourcePdfKey)) {
+    throw new EnvelopeDocumentAccessError(DOCUMENT_REPLACED_MESSAGE, 409);
   }
 
   const key = buildEnvelopeThumbnailKey({
@@ -2596,7 +2625,9 @@ export async function getEnvelopeThumbnailForUser(
     throw new EnvelopeDocumentAccessError("Envelope not found.", 404);
   }
 
-  const etag = buildThumbnailEtag(envelope.id);
+  const etag = buildThumbnailEtag(
+    browserCopyName(envelope.id, envelope.sourcePdfKey),
+  );
 
   if (matchesEtag(ifNoneMatch, etag)) {
     return { etag, isNotModified: true };
@@ -2719,6 +2750,7 @@ export async function getReviewEnvelopeDataForUser(
       provider && !part11Mode && !hasApprovers ? { name: provider.name } : null,
     copyRecipients,
     disabledReason,
+    documentSha256: envelope.sourcePdfHash,
     envelopeId,
     filename: envelope.sourcePdfFilename,
     isEmpty,
@@ -2852,7 +2884,11 @@ export async function sendDraftEnvelope(
   userId: string,
   envelopeId: string,
   input: SendDraftEnvelopeInput,
-  { database = getDb(), expectedRecipients }: SendDraftEnvelopeOptions = {},
+  {
+    database = getDb(),
+    expectedDocument,
+    expectedRecipients,
+  }: SendDraftEnvelopeOptions = {},
 ): Promise<SendDraftEnvelopeResult> {
   const envelope = await getEnvelopeByIdForUser(userId, envelopeId, database);
 
@@ -2862,6 +2898,11 @@ export async function sendDraftEnvelope(
 
   if (envelope.status !== "draft") {
     throw new EnvelopeMutationError("Only draft envelopes can be sent.", 409);
+  }
+
+  // A review page still open on the document that was there before.
+  if (expectedDocument && expectedDocument !== envelope.sourcePdfHash) {
+    throw new EnvelopeMutationError(DOCUMENT_REPLACED_MESSAGE, 409);
   }
 
   const checkedParties = await readDraftParties(envelopeId, database);
@@ -3166,7 +3207,10 @@ export async function sendDraftEnvelope(
       // nothing is sent.
       if (
         JSON.stringify(await readDraftParties(envelopeId, tx)) !==
-        JSON.stringify(checkedParties)
+          JSON.stringify(checkedParties) ||
+        // Nor with another document than the one checked.
+        (await getEnvelopeByIdForUser(userId, envelopeId, tx))?.sourcePdfKey !==
+          envelope.sourcePdfKey
       ) {
         throw new EnvelopeMutationError(
           "This envelope was changed while it was being sent. Check it and send it again.",
@@ -3308,6 +3352,7 @@ export async function sendDraftEnvelope(
           metadata: {
             ...(input.apiKeyId ? { apiKeyId: input.apiKeyId } : {}),
             ...(delivery === "embedded" ? { delivery } : {}),
+            documentSha256: envelope.sourcePdfHash,
             // The send route refuses a send without this confirmation.
             expiresAt,
             reminderIntervalDays,
@@ -4318,6 +4363,14 @@ async function voidSentEnvelopeOnce(
       throw new VoidRouteChangedError();
     }
 
+    // Its document was replaced since. The certificates name the document.
+    if (
+      (await getEnvelopeByIdForUser(userId, envelopeId, tx))?.sourcePdfKey !==
+      envelope.sourcePdfKey
+    ) {
+      throw new VoidRouteChangedError();
+    }
+
     // The audit trail the certificates show, read with the envelope and its
     // audit chain held, so an event recorded since the page was opened is
     // on them and none can be added before the void is.
@@ -5061,12 +5114,16 @@ export async function deleteDraftEnvelope(
     );
   }
 
+  // The files it had before, and not if it was given another one since it was
+  // read above, whose file nobody would delete.
+  const earlierFiles = await listEarlierFiles(envelopeId, database);
   const deleteResult = await database.query(
     `
       DELETE FROM envelopes
       WHERE id = $1 AND user_id = $2 AND status = 'draft'
+        AND source_pdf_key = $3
     `,
-    [envelopeId, userId],
+    [envelopeId, userId, envelope.sourcePdfKey],
   );
 
   if (deleteResult.rowCount !== 1) {
@@ -5096,6 +5153,7 @@ export async function deleteDraftEnvelope(
         error,
       );
     });
+  await deleteFiles(earlierFiles, storageService);
 
   return envelope;
 }

@@ -1,3 +1,4 @@
+import { DocumentPanel } from "@/components/envelopes/document-panel";
 import {
   EnvelopeDetailShell,
   type EnvelopeDeletionNotice,
@@ -29,6 +30,7 @@ export default async function EnvelopeDetailPage({
   let initialState: "error" | "not-found" | undefined;
   let canDeleteFinished = false;
   let canShareTemplates = false;
+  let senderUserId: string | null = null;
   let ownerLabel: string | undefined;
   let ownerListView: "all" | "team" = "all";
   let scheduledDeletion: EnvelopeDeletionNotice | undefined;
@@ -44,6 +46,7 @@ export default async function EnvelopeDetailPage({
       ? await getEnvelopeDetailDataForUser(access.ownerUserId, id, getDb())
       : null;
     initialState = detailRecord ? undefined : "not-found";
+    senderUserId = access?.viewerIsOwner ? access.ownerUserId : null;
     ownerLabel =
       access && !access.viewerIsOwner ? formatEnvelopeOwner(access) : undefined;
     // Only an administrator may delete a finished envelope.
@@ -80,6 +83,11 @@ export default async function EnvelopeDetailPage({
     <EnvelopeDetailShell
       canDeleteFinished={canDeleteFinished}
       canShareTemplates={canShareTemplates}
+      documentPanel={
+        detailRecord ? (
+          <DocumentPanel envelopeId={id} senderUserId={senderUserId} />
+        ) : null
+      }
       envelopeId={id}
       initialState={initialState}
       key={id}

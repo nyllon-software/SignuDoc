@@ -12,6 +12,7 @@ export const webhookEventTypes = [
   "envelope.declined",
   "envelope.voided",
   "envelope.expired",
+  "envelope.document_replaced",
 ] as const;
 
 export type WebhookEventType = (typeof webhookEventTypes)[number];
@@ -26,6 +27,7 @@ const fromAuditEvent: Partial<Record<AuditEventType, WebhookEventType>> = {
   approved: "signer.signed",
   completed: "envelope.completed",
   declined: "envelope.declined",
+  document_replaced: "envelope.document_replaced",
   expired: "envelope.expired",
   rejected: "envelope.declined",
   sent: "envelope.sent",

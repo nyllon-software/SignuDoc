@@ -8,10 +8,14 @@ import {
   type EnvelopeRecord,
 } from "../schemas/envelope.ts";
 import type { FieldRecord } from "../schemas/field.ts";
+import { sinceLastReplacement } from "../document-versions/events.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
 import { hasSharedSigningStep, signingStepOf } from "../signing-steps.ts";
-import { describeSignerCorrectedEvent } from "./audit.ts";
+import {
+  describeDocumentReplacedEvidence,
+  describeSignerCorrectedEvent,
+} from "./audit.ts";
 import { isCapturedMessageId } from "./captured-email.ts";
 import { canonicalJson } from "../utils/canonical-json.ts";
 import { normalizedRectToPdfRect } from "../utils/pdf-coords.ts";
@@ -147,6 +151,13 @@ function redactAuditEventMetadataForRecipients(
   delete nextMetadata.recipient;
   // A correction's previous address is the same kind of third-party email.
   delete nextMetadata.previousEmail;
+
+  // Signers never saw a replaced file, and its name can say who else it was
+  // meant for. The file after it may have been replaced as well.
+  if ("previousFilename" in nextMetadata) {
+    delete nextMetadata.previousFilename;
+    delete nextMetadata.filename;
+  }
 
   return Object.keys(nextMetadata).length > 0 ? nextMetadata : null;
 }
@@ -2001,7 +2012,11 @@ function buildAuditLines(input: {
   for (const event of auditEvents) {
     const actorLabel = describeAuditActor(event);
     const eventLabel =
-      event.event === "signer_corrected" ? "Signer corrected" : event.event;
+      event.event === "signer_corrected"
+        ? "Signer corrected"
+        : event.event === "document_replaced"
+          ? "Document replaced"
+          : event.event;
 
     pushParagraph(
       `${formatAuditTimestamp(event.createdAt)} | ${eventLabel} | ${actorLabel}`,
@@ -2161,7 +2176,8 @@ function describeSignerEvidence(
   auditEvents: readonly AuditEventRecord[],
   redacted: boolean,
 ): string[] {
-  const forSigner = auditEvents.filter(
+  // An agreement given on an earlier document no longer counts.
+  const forSigner = sinceLastReplacement(auditEvents).filter(
     (event) => event.metadata?.signerId === signer.id,
   );
   const details: string[] = [];
@@ -2320,6 +2336,14 @@ function describeEventEvidence(event: AuditEventRecord): string[] {
 
   if (event.event === "signer_corrected") {
     details.push(describeSignerCorrectedEvent(metadata));
+  }
+
+  if (event.event === "document_replaced") {
+    details.push(...describeDocumentReplacedEvidence(metadata));
+  }
+
+  if (event.event === "sent" && typeof metadata.documentSha256 === "string") {
+    details.push(`document sent: SHA-256 ${metadata.documentSha256}`);
   }
 
   if (event.event === "verified" && typeof metadata.method === "string") {

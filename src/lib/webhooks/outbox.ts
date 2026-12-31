@@ -1,5 +1,6 @@
 import { afterCommit, type DbExecutor } from "../db/connection.ts";
 import type { AuditEventType } from "../types/domain.ts";
+import { isReplacementOfDraft } from "../document-versions/events.ts";
 import { scheduleWebhookDrain } from "./deliver.ts";
 import { webhookEventForAuditEvent } from "./events.ts";
 
@@ -70,7 +71,7 @@ export async function enqueueWebhookDeliveries(
 ): Promise<number> {
   const type = webhookEventForAuditEvent(input.event);
 
-  if (!type) {
+  if (!type || isReplacementOfDraft(input.event, input.metadata)) {
     return 0;
   }
 

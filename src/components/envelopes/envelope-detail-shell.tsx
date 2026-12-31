@@ -59,6 +59,8 @@ export type EnvelopeDeletionNotice = {
 type EnvelopeDetailShellProps = {
   /** Whether a template saved from this envelope can be shared with teams. */
   canShareTemplates?: boolean;
+  /** The envelope's document, and the ones it had before. */
+  documentPanel?: ReactNode;
   /** An administrator may delete a finished envelope. */
   canDeleteFinished?: boolean;
   envelopeId: string;
@@ -166,6 +168,7 @@ const timelineToneClasses: Record<TimelineTone, string> = {
 export function EnvelopeDetailShell({
   canDeleteFinished = false,
   canShareTemplates = false,
+  documentPanel,
   envelopeId,
   initialState,
   ownerLabel,
@@ -908,6 +911,8 @@ export function EnvelopeDetailShell({
           </div>
         ) : null}
 
+        {documentPanel}
+
         {actionError ? (
           <div className="notice notice-danger mt-5" role="alert">
             {actionError}
@@ -916,7 +921,7 @@ export function EnvelopeDetailShell({
       </section>
 
       <section
-        className="grid gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]"
+        className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]"
         data-animate="enter"
         data-animate-delay="1"
       >
@@ -1078,7 +1083,7 @@ export function EnvelopeDetailShell({
                     timestamp={event.timestamp}
                   />
                 </p>
-                <p className="mt-0.5 text-sm leading-6 text-(--fg)">
+                <p className="mt-0.5 text-sm leading-6 wrap-anywhere text-(--fg)">
                   {event.deadlineAt === undefined ? (
                     event.description
                   ) : (
