@@ -90,6 +90,7 @@ import {
 } from "./services/signing-invitation-email.ts";
 import { findSignersSharingEmailOrNone } from "./signers-sharing-email.ts";
 import { readEmbedEvidence } from "./embedding.ts";
+import { findEmailedSigners } from "./embedded-later-steps.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import { signingProviderById } from "./services/signing-providers.ts";
 import {
@@ -2970,6 +2971,8 @@ async function submitSigningOnce(
     const isLastSignature = context.signers.every(
       (signer) => signer.id === currentSignerId || signer.status === "signed",
     );
+    // Later signers of an embedded envelope who are emailed their link.
+    let emailedSigners = new Set<string>();
     // Each signer of the next step gets a link of their own. When it ends
     // is settled once the envelope is locked, from the deadline then.
     let nextSignerDeliveries: {
@@ -3198,6 +3201,7 @@ async function submitSigningOnce(
         }
 
         nextSignerDeliveries = deliveries;
+        emailedSigners = await findEmailedSigners(context.envelope.id, tx);
 
         await recordAuditEvent(
           {
@@ -3218,9 +3222,12 @@ async function submitSigningOnce(
       await deleteReplacedRevision(replacedRevisionKey, storageService);
 
       // Nobody to invite while others in this step are still signing. In
-      // an embedded envelope nobody is emailed: the app starts the next
-      // step's turns, and the signer.signed webhook shows who is next.
-      const invitations = embedded ? [] : nextSignerDeliveries;
+      // an embedded envelope the app starts the next step's turns, and the
+      // signer.signed webhook shows who is next: only signers it was sent to
+      // by email (emailLaterSteps) are invited.
+      const invitations = nextSignerDeliveries.filter(
+        (next) => !embedded || emailedSigners.has(next.id),
+      );
       // The signature is saved by now, so a failed lookup only leaves the
       // invitations without the name of who each is for.
       const sharingEmail =

@@ -324,6 +324,12 @@ export function buildOpenApiDocument(
               enum: ["email", "embedded"],
               type: "string",
             },
+            emailLaterSteps: {
+              default: false,
+              description:
+                "Only with delivery embedded: the first step signs inside your app, and every later signer is emailed an invitation when their turn comes. They get no embedded link, and can be reminded.",
+              type: "boolean",
+            },
             expiresInDays: { maximum: 365, minimum: 1, type: "integer" },
             permittedUseConfirmed: {
               const: true,

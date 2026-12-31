@@ -154,6 +154,11 @@ import {
 import { findSignNowSigner } from "./sign-now.ts";
 import { escapeHtml } from "./utils/html.ts";
 import { hasEmbedOrigins, isEmbeddedEnvelope } from "./embedding.ts";
+import {
+  describeLaterStepsProblem,
+  findEmailedSigners,
+  markLaterSigners,
+} from "./embedded-later-steps.ts";
 import { releaseSentWebhook } from "./webhooks/outbox.ts";
 import { type DateFormat } from "./signing-date.ts";
 
@@ -179,6 +184,8 @@ type SendDraftEnvelopeInput = {
    * invitations or reminders are emailed. API only. "email" by default.
    */
   delivery?: "email" | "embedded";
+  /** Only with "embedded": signers after the first step are emailed. */
+  emailLaterSteps?: boolean;
   /** How many days signers get. The default applies when left out. */
   expiresInDays?: number;
   /** Days between automatic reminders. Null or left out means none. */
@@ -2917,6 +2924,12 @@ export async function sendDraftEnvelope(
     throw new EnvelopeMutationError(unreadableDropdown, 400);
   }
 
+  const laterStepsProblem = describeLaterStepsProblem(input);
+
+  if (laterStepsProblem) {
+    throw new EnvelopeMutationError(laterStepsProblem, 400);
+  }
+
   // In Part 11 mode each signer signs with their own verified account, and
   // the envelope keeps that rule even if the mode is turned off later.
   const part11 = (await readStoredSettings(database))?.part11Mode ?? false;
@@ -3229,6 +3242,10 @@ export async function sendDraftEnvelope(
           `UPDATE envelopes SET delivery = 'embedded' WHERE id = $1`,
           [envelopeId],
         );
+
+        if (input.emailLaterSteps) {
+          await markLaterSigners(tx, envelopeId, firstSigners);
+        }
       }
 
       if (part11) {
@@ -3308,6 +3325,7 @@ export async function sendDraftEnvelope(
           metadata: {
             ...(input.apiKeyId ? { apiKeyId: input.apiKeyId } : {}),
             ...(delivery === "embedded" ? { delivery } : {}),
+            ...(input.emailLaterSteps ? { emailLaterSteps: true } : {}),
             // The send route refuses a send without this confirmation.
             expiresAt,
             reminderIntervalDays,
@@ -4193,9 +4211,18 @@ async function voidSentEnvelopeOnce(
   const currentSigner = notifiedSigners[0];
   // Everyone who was sent the envelope hears that it was voided: the signer
   // whose turn it is, and those who already signed it. Signers still waiting
-  // for their turn were never invited, so they get nothing.
+  // for their turn were never invited, so they get nothing. Neither does a
+  // signer whose page is shown inside another app and who has not signed:
+  // SignuDoc never wrote to them, and the app tells them what comes next.
+  const emailedSigners =
+    envelope.delivery === "embedded"
+      ? await findEmailedSigners(envelopeId, database)
+      : null;
   const invitedSigners = signers.filter(
-    (signer) => signer.status === "notified" || signer.status === "signed",
+    (signer) =>
+      signer.status === "signed" ||
+      (signer.status === "notified" &&
+        (emailedSigners === null || emailedSigners.has(signer.id))),
   );
   const voidedAt = Math.floor(Date.now() / 1000);
   const emailService =
