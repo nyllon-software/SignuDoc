@@ -30,6 +30,7 @@ import {
   changeEnvelopeReminders,
   correctSentEnvelopeSigner,
   EnvelopeMutationError,
+  voidSentEnvelope,
 } from "./envelopes.ts";
 import { ReminderMutationError, sendManualEnvelopeNudge } from "./reminders.ts";
 import { hashOpaqueToken } from "./services/opaque-tokens.ts";
@@ -206,7 +207,10 @@ async function create(
   );
 }
 
-async function invitationsTo(email: string): Promise<number> {
+async function invitationsTo(
+  email: string,
+  template = "signing_invitation",
+): Promise<number> {
   const dir = process.env.EMAIL_CAPTURE_DIR!;
   // No outbox yet means nothing was sent; any other failure must not pass
   // for an empty one.
@@ -227,10 +231,7 @@ async function invitationsTo(email: string): Promise<number> {
       to?: string | string[];
     };
 
-    if (
-      message.template === "signing_invitation" &&
-      [message.to].flat().includes(email)
-    ) {
+    if (message.template === template && [message.to].flat().includes(email)) {
       count += 1;
     }
   }
@@ -603,6 +604,39 @@ test("with emailLaterSteps the first signer signs in the app and the next one is
     null,
   );
   assert.equal((await nudge()).signerId, second!.id);
+});
+
+test("voiding emails nobody who was only shown the envelope inside the app", async () => {
+  const admin = await createAdmin();
+
+  await addEmbedOrigin(admin, ORIGIN, { database });
+
+  const envelope = await create(admin, { emailLaterSteps: true });
+  const [first, second] = envelope.signers;
+
+  await linkFor(admin, envelope.id, first!.id);
+  await voidSentEnvelope(
+    admin.userId,
+    envelope.id,
+    { reason: "Replaced.", senderEmail: admin.email, senderName: admin.name },
+    { database },
+  );
+  assert.equal(await invitationsTo(first!.email, "void_notification"), 0);
+  assert.equal(await invitationsTo(second!.email, "void_notification"), 0);
+
+  // An emailed envelope still says so.
+  const emailed = await create(admin, { delivery: "email" });
+
+  await voidSentEnvelope(
+    admin.userId,
+    emailed.id,
+    { senderEmail: admin.email, senderName: admin.name },
+    { database },
+  );
+  assert.equal(
+    await invitationsTo(emailed.signers[0]!.email, "void_notification"),
+    1,
+  );
 });
 
 test("emailLaterSteps is refused on an emailed envelope", async () => {

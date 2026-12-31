@@ -516,6 +516,9 @@ Every signer after the first step then gets the ordinary invitation when
 their turn comes. They can be reminded with `/remind` once it is their
 turn, and `embed-link` answers 409 for them.
 
+Voiding an embedded envelope emails the signers who have signed it or were
+emailed their link, and not one who was only shown it in your app.
+
 ### Show the signing page
 
 When it is a signer's turn (their `status` is `notified`), ask for a link:

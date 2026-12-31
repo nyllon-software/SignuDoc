@@ -156,6 +156,7 @@ import { escapeHtml } from "./utils/html.ts";
 import { hasEmbedOrigins, isEmbeddedEnvelope } from "./embedding.ts";
 import {
   describeLaterStepsProblem,
+  findEmailedSigners,
   markLaterSigners,
 } from "./embedded-later-steps.ts";
 import { releaseSentWebhook } from "./webhooks/outbox.ts";
@@ -4210,9 +4211,18 @@ async function voidSentEnvelopeOnce(
   const currentSigner = notifiedSigners[0];
   // Everyone who was sent the envelope hears that it was voided: the signer
   // whose turn it is, and those who already signed it. Signers still waiting
-  // for their turn were never invited, so they get nothing.
+  // for their turn were never invited, so they get nothing. Neither does a
+  // signer whose page is shown inside another app and who has not signed:
+  // SignuDoc never wrote to them, and the app tells them what comes next.
+  const emailedSigners =
+    envelope.delivery === "embedded"
+      ? await findEmailedSigners(envelopeId, database)
+      : null;
   const invitedSigners = signers.filter(
-    (signer) => signer.status === "notified" || signer.status === "signed",
+    (signer) =>
+      signer.status === "signed" ||
+      (signer.status === "notified" &&
+        (emailedSigners === null || emailedSigners.has(signer.id))),
   );
   const voidedAt = Math.floor(Date.now() / 1000);
   const emailService =
