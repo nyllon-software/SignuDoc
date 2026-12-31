@@ -6,7 +6,7 @@ The signing order is a list of steps. Each signer is in one step.
 - **The next step starts once every signer of the step before has signed.** Its signers are invited then.
 - A list where every signer has a step of their own is the plain one-after-the-other order, which is what every envelope sent before steps existed has.
 - A list where every signer is in one step is "any order": everyone is invited when it is sent, and the envelope is finished when the last of them signs, whoever that is.
-- **Copy recipients** are not in any step. They get the finished document once everyone has signed, as before.
+- **Copy recipients** are not in any step. They get the finished document once everyone has signed, as before. Until then, the sender can add, correct or remove one on the envelope's page, also after some have signed. Nobody is emailed about it. Each change is in the envelope's audit trail, and so is who was to get a copy when it was sent. An envelope in Part 11 mode keeps the ones it was sent with.
 
 On the signers page, each signer after the first has **Sign at the same time as Signer N**. Ticked, they join the step of the signer above them. So a salesperson can send a contract to the customer and their manager at the same time, and to the company's signatory once both have signed:
 

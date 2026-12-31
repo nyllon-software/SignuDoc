@@ -4,8 +4,11 @@ import {
   queryMany,
   queryOne,
 } from "./db/connection.ts";
+import type { AuditEventRecord } from "./schemas/envelope.ts";
 import {
+  describeCopyRecipientChangedEvent,
   describeSignerCorrectedEvent,
+  labelAuditEvent,
   verifyAuditChain,
 } from "./services/audit.ts";
 import {
@@ -84,7 +87,7 @@ export async function exportEnvelopeAuditCsv(
     actorEmail: string | null;
     actorType: string;
     createdAt: number;
-    event: string;
+    event: AuditEventRecord["event"];
     id: string;
     ipAddress: string | null;
     metadata: Record<string, unknown> | null;
@@ -141,14 +144,16 @@ export async function exportEnvelopeAuditCsv(
     ...rows.map((row) => [
       row.sequence,
       isoTime(row.createdAt),
-      row.event === "signer_corrected" ? "Signer corrected" : row.event,
+      labelAuditEvent(row.event),
       row.actorType,
       row.actorEmail,
       row.ipAddress,
       row.userAgent,
       row.event === "signer_corrected"
         ? describeSignerCorrectedEvent(row.metadata)
-        : row.metadata,
+        : row.event === "copy_recipient_changed"
+          ? describeCopyRecipientChangedEvent(row.metadata)
+          : row.metadata,
       row.id,
       row.prevHash,
       row.rowHash,

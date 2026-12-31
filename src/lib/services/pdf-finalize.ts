@@ -11,7 +11,13 @@ import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
 import { hasSharedSigningStep, signingStepOf } from "../signing-steps.ts";
-import { describeSignerCorrectedEvent } from "./audit.ts";
+import {
+  describeCopyRecipientChangedEvent,
+  describeRecordedCopyRecipients,
+  describeSignerCorrectedEvent,
+  labelAuditEvent,
+  readRecordedCopyRecipients,
+} from "./audit.ts";
 import { isCapturedMessageId } from "./captured-email.ts";
 import { canonicalJson } from "../utils/canonical-json.ts";
 import { normalizedRectToPdfRect } from "../utils/pdf-coords.ts";
@@ -147,6 +153,13 @@ function redactAuditEventMetadataForRecipients(
   delete nextMetadata.recipient;
   // A correction's previous address is the same kind of third-party email.
   delete nextMetadata.previousEmail;
+
+  // Who gets a copy is named without their addresses, as in its own section.
+  if ("copyRecipients" in nextMetadata) {
+    nextMetadata.copyRecipients = readRecordedCopyRecipients(nextMetadata).map(
+      ({ name, signerId }) => ({ name, signerId }),
+    );
+  }
 
   return Object.keys(nextMetadata).length > 0 ? nextMetadata : null;
 }
@@ -2000,8 +2013,7 @@ function buildAuditLines(input: {
 
   for (const event of auditEvents) {
     const actorLabel = describeAuditActor(event);
-    const eventLabel =
-      event.event === "signer_corrected" ? "Signer corrected" : event.event;
+    const eventLabel = labelAuditEvent(event.event);
 
     pushParagraph(
       `${formatAuditTimestamp(event.createdAt)} | ${eventLabel} | ${actorLabel}`,
@@ -2320,6 +2332,18 @@ function describeEventEvidence(event: AuditEventRecord): string[] {
 
   if (event.event === "signer_corrected") {
     details.push(describeSignerCorrectedEvent(metadata));
+  }
+
+  if (event.event === "copy_recipient_changed") {
+    details.push(describeCopyRecipientChangedEvent(metadata));
+  }
+
+  if (event.event === "sent") {
+    const copyRecipients = describeRecordedCopyRecipients(metadata);
+
+    if (copyRecipients) {
+      details.push(copyRecipients);
+    }
   }
 
   if (event.event === "verified" && typeof metadata.method === "string") {
