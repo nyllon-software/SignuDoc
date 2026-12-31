@@ -126,6 +126,8 @@ export type TemplateListItem = {
   /** Who saved it, when that is someone else; null for the viewer's own. */
   owner: { email: string; name: string | null } | null;
   pageCountLabel: string;
+  /** In the order of their names. A role keeps its id when it is renamed. */
+  roleIds: string[];
   /** In signing order. */
   roleNames: string[];
   /** Where to finish setting it up, when it is not ready and can be. */
@@ -216,7 +218,7 @@ function countLabel(count: number, singular: string): string {
 // A list must still open when one template's stored contents cannot be
 // read, so the names and the count are taken leniently here. Using a
 // template checks them properly.
-function readRoleNames(roles: unknown): string[] {
+function readRoles(roles: unknown): Pick<TemplateRole, "id" | "name">[] {
   if (!Array.isArray(roles)) {
     return [];
   }
@@ -224,9 +226,11 @@ function readRoleNames(roles: unknown): string[] {
   return roles.flatMap((role: unknown) =>
     typeof role === "object" &&
     role !== null &&
+    "id" in role &&
+    typeof role.id === "string" &&
     "name" in role &&
     typeof role.name === "string"
-      ? [role.name]
+      ? [{ id: role.id, name: role.name }]
       : [],
   );
 }
@@ -303,6 +307,7 @@ export async function listTemplatesForUser(
 
   return rows.map((row) => {
     const roles = templateRolesSchema.safeParse(row.roles);
+    const listedRoles = readRoles(row.roles);
     const notReady = roles.success
       ? describeUnsendableTemplate(roles.data, row.fields)
       : UNUSABLE_TEMPLATE_MESSAGE;
@@ -316,7 +321,8 @@ export async function listTemplatesForUser(
       notReady,
       owner: isOwn ? null : { email: row.ownerEmail, name: row.ownerName },
       pageCountLabel: countLabel(row.pageCount, "page"),
-      roleNames: readRoleNames(row.roles),
+      roleIds: listedRoles.map((role) => role.id),
+      roleNames: listedRoles.map((role) => role.name),
       // Only the owner can open the editor.
       setUpHref:
         isOwn &&

@@ -382,13 +382,19 @@ export function buildOpenApiDocument(
             id: { type: "string" },
             name: { type: "string" },
             object: { const: "template", type: "string" },
+            roleIds: {
+              description:
+                "The ids of its roles, in the same order as roles. A role keeps its id when it is renamed or moved.",
+              items: { type: "string" },
+              type: "array",
+            },
             roles: {
               description: "Its roles, in signing order.",
               items: { type: "string" },
               type: "array",
             },
           },
-          required: ["object", "id", "name", "roles"],
+          required: ["object", "id", "name", "roles", "roleIds"],
           type: "object",
         },
         Upload: {
@@ -827,6 +833,13 @@ export function buildOpenApiDocument(
                       description:
                         "Up to 2048 bytes of JSON, returned with the envelope.",
                       type: "object",
+                    },
+                    roleIds: {
+                      description:
+                        "The ids of the template's roles as your app knows them, in order, as GET /templates lists them. When the template has other roles or another order by now, the call is refused with 409 and nothing is made. A role that was only renamed is still the same one.",
+                      items: { type: "string" },
+                      maxItems: MAX_SIGNERS_CEILING,
+                      type: "array",
                     },
                     send: { $ref: "#/components/schemas/SendOptions" },
                     signers: {

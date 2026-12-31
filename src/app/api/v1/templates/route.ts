@@ -19,6 +19,7 @@ export async function GET(request: Request) {
           object: "template",
           // Null for the key owner's own template.
           owner: template.owner ? { email: template.owner.email } : null,
+          roleIds: template.roleIds,
           roles: template.roleNames,
           shared: template.sharedWithTeams,
         })),

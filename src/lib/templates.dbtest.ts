@@ -204,6 +204,11 @@ test("a template keeps the document, the fields and the order, and no one's name
       notReady: null,
       owner: null,
       pageCountLabel: "2 pages",
+      roleIds: (await getUseTemplateDataForUser(
+        userId,
+        template.id,
+        database,
+      ))!.roles.map((role) => role.id),
       roleNames: ["Tenant", "Landlord"],
       setUpHref: null,
       sharedWithTeams: false,
