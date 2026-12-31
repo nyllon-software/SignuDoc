@@ -83,8 +83,12 @@ export const saveTemplateSchema = z.object({
   sharedWithTeams: z.boolean().optional(),
 });
 
-/** Sharing a template with the owner's teams, or no longer. */
+/**
+ * Sharing a template with the owner's teams, or no longer. An administrator
+ * can share one of their own with everyone, which their teams are part of.
+ */
 export const templateSharingSchema = z.object({
+  sharedWithEveryone: z.boolean().optional(),
   sharedWithTeams: z.boolean(),
 });
 

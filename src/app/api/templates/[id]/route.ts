@@ -72,7 +72,7 @@ export async function DELETE(request: Request, context: TemplateRouteContext) {
   }
 }
 
-/** Shares the template with the owner's teams, or stops sharing it. */
+/** Shares the template with the owner's teams or everyone, or stops. */
 export async function PATCH(request: Request, context: TemplateRouteContext) {
   const sessionResult = await requireVerifiedSenderSession(request);
 
@@ -96,6 +96,7 @@ export async function PATCH(request: Request, context: TemplateRouteContext) {
       await recordAdminActivity({
         event: "template_sharing_changed",
         metadata: {
+          ...(changed.sharedWithEveryone ? { everyone: true } : {}),
           shared: changed.sharedWithTeams,
           templateId: changed.id,
           templateName: changed.name,

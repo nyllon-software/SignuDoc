@@ -206,6 +206,7 @@ test("a template keeps the document, the fields and the order, and no one's name
       pageCountLabel: "2 pages",
       roleNames: ["Tenant", "Landlord"],
       setUpHref: null,
+      sharedWithEveryone: false,
       sharedWithTeams: false,
     },
   ]);

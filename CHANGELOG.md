@@ -8,6 +8,14 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- An administrator can share a template of their own with everyone who has an
+  account: "Share with everyone" under Templates. Until now only the people on
+  the owner's teams could find a shared one. Only the owner stops sharing it,
+  and the site audit trail says who it was shared with. A migration adds
+  `templates.shared_with_everyone`.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

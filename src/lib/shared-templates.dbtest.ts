@@ -301,6 +301,99 @@ test("an administrator sees and may delete a shared template, never a private on
   );
 });
 
+test("an administrator shares their own template with everyone, on a team or not", async () => {
+  const admin = await createUser("admin");
+  const stranger = await createUser();
+  const template = await saveTemplate(admin, false);
+  const everyone = { sharedWithEveryone: true, sharedWithTeams: true };
+  const share = (userId: string, sharing: object) =>
+    setTemplateSharing(userId, template.id, sharing, database);
+  const seenByStranger = async () =>
+    (await listTemplatesForUser(stranger, database)).find(
+      (item) => item.id === template.id,
+    );
+
+  // Shared with their teams, it is still nothing to someone on none.
+  await share(admin, { sharedWithTeams: true });
+  assert.equal(await seenByStranger(), undefined);
+
+  const shared = await share(admin, everyone);
+
+  assert.equal(shared?.sharedWithEveryone, true);
+  assert.equal(shared.sharedWithTeams, true);
+  assert.equal((await seenByStranger())?.sharedWithEveryone, true);
+  assert.equal((await seenByStranger())?.owner?.email, `${admin}@example.test`);
+  assert.equal(await share(admin, everyone), null);
+
+  const draft = await createDraftFromTemplate(stranger, template.id, people, {
+    database,
+    storageService,
+  });
+
+  assert.equal(draft.template.ownerUserId, admin);
+  await assert.rejects(
+    share(stranger, { sharedWithTeams: false }),
+    assertTemplateError(404),
+  );
+  await assert.rejects(
+    deleteTemplate(stranger, template.id, { database, storageService }),
+    assertTemplateError(404),
+  );
+
+  // The teams are part of everyone: sharing with them takes nothing away.
+  assert.equal(await share(admin, { sharedWithTeams: true }), null);
+  assert.equal((await seenByStranger())?.sharedWithEveryone, true);
+
+  // Back to the teams alone, and then private.
+  assert.equal(
+    (await share(admin, { sharedWithEveryone: false, sharedWithTeams: true }))
+      ?.sharedWithEveryone,
+    false,
+  );
+  assert.equal(await seenByStranger(), undefined);
+  assert.equal(
+    (await share(admin, { sharedWithTeams: false }))?.sharedWithTeams,
+    false,
+  );
+});
+
+test("someone who is not an administrator cannot share with everyone, but can stop", async () => {
+  const owner = await createUser();
+  const stranger = await createUser();
+  const template = await saveTemplate(owner, false);
+  const everyone = { sharedWithEveryone: true, sharedWithTeams: true };
+  const setRole = (role: string) =>
+    database.query(`update public."user" set role = $2 where id = $1`, [
+      owner,
+      role,
+    ]);
+
+  await assert.rejects(
+    setTemplateSharing(owner, template.id, everyone, database),
+    assertTemplateError(403),
+  );
+  assert.equal(
+    (await listTemplatesForUser(owner, database))[0]!.sharedWithTeams,
+    false,
+  );
+
+  // Shared while an administrator, it stays shared until they stop.
+  await setRole("admin");
+  await setTemplateSharing(owner, template.id, everyone, database);
+  await setRole("user");
+  assert.ok(await getUseTemplateDataForUser(stranger, template.id, database));
+  await setTemplateSharing(
+    owner,
+    template.id,
+    { sharedWithTeams: false },
+    database,
+  );
+  assert.equal(
+    await getUseTemplateDataForUser(stranger, template.id, database),
+    null,
+  );
+});
+
 test("closing the account hands shared templates to an administrator and removes private ones", async () => {
   const owner = await createUser();
 
