@@ -879,6 +879,7 @@ export async function createDraftFromTemplate(
       userId,
       envelopeId,
       {
+        copyRecipients: parsedInput.copyRecipients ?? [],
         // The roles' steps, when the template has them. One saved before
         // steps existed has none, and its people sign one after the other.
         signers: parsedInput.signers.map((signer, index) => ({

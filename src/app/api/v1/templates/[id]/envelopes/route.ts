@@ -26,6 +26,10 @@ type Context = { params: Promise<{ id: string }> };
 
 const bodySchema = z
   .object({
+    // Checked with the signers by createDraftFromTemplate.
+    copyRecipients: z
+      .array(z.object({ email: z.string(), name: z.string() }))
+      .optional(),
     metadata: z
       .record(z.string(), z.unknown())
       .refine(
@@ -100,6 +104,7 @@ export async function POST(request: Request, context: Context) {
         text,
         async (remember) => {
           const draft = await createDraftFromTemplate(api.actor.userId, id, {
+            copyRecipients: body.data.copyRecipients,
             signers: body.data.signers,
             title: body.data.title,
           });

@@ -823,6 +823,20 @@ export function buildOpenApiDocument(
               "application/json": {
                 schema: {
                   properties: {
+                    copyRecipients: {
+                      description:
+                        "People who get the finished document and do not sign. The template does not keep them.",
+                      items: {
+                        properties: {
+                          email: { format: "email", type: "string" },
+                          name: personNameSchema,
+                        },
+                        required: ["name", "email"],
+                        type: "object",
+                      },
+                      maxItems: 10,
+                      type: "array",
+                    },
                     metadata: {
                       description:
                         "Up to 2048 bytes of JSON, returned with the envelope.",
