@@ -1,0 +1,57 @@
+{{- range $job := list "retention" "webhooks" "backup" }}
+{{- $settings := index $.Values.cron $job }}
+{{- if $settings.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "signudoc.fullname" $ }}-{{ $job }}
+spec:
+  schedule: {{ $settings.schedule | quote }}
+  timeZone: {{ $.Values.cron.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 300
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            {{- include "signudoc.podSecurityContext" $ | nindent 12 }}
+          {{- with $.Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with (include "signudoc.jobScheduling" $ | trim) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          containers:
+            - name: request
+              image: {{ printf "%s:%s" (include "signudoc.imageRepository" $) (include "signudoc.imageTag" $) | quote }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              securityContext:
+                {{- include "signudoc.containerSecurityContext" $ | nindent 16 }}
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 48Mi
+                limits:
+                  memory: 128Mi
+              command: [node, scripts/container/run-job.mjs, {{ $job }}]
+              env:
+                - name: JOB_BASE_URL
+                  value: {{ printf "http://%s:%v" (include "signudoc.fullname" $) $.Values.service.port | quote }}
+                {{- with (include "signudoc.secretEnv" (list $ (list "CRON_SECRET")) | trim) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+                {{- range $.Values.extraEnv }}
+                {{- if eq .name "CRON_SECRET" }}
+                {{- list . | toYaml | nindent 16 }}
+                {{- end }}
+                {{- end }}
+{{- end }}
+{{- end }}
