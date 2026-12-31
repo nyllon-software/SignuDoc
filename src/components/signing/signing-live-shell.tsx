@@ -73,6 +73,9 @@ import {
   selectionBounds,
 } from "@/lib/field-choices";
 import { typedSignatureFontFamily } from "@/app/fonts";
+import { hasListAnswer, ListAnswer } from "@/components/signing/list-answer";
+import { openNearestField } from "@/components/signing/nearest-field";
+import { OpenableRow } from "@/components/signing/openable-row";
 import { getInitials } from "@/lib/initials";
 import {
   SignatureImageError,
@@ -1395,6 +1398,7 @@ export function SigningLiveShell({
                     <div
                       className="relative overflow-hidden"
                       data-field-viewport
+                      onClick={openNearestField}
                       style={{
                         aspectRatio: `${activePageRecord?.widthPt ?? 8.5} / ${activePageRecord?.heightPt ?? 11}`,
                       }}
@@ -1572,25 +1576,55 @@ export function SigningLiveShell({
               </div>
               <div className="mt-3 space-y-2">
                 {actionSummaryFields.map((field) => (
-                  <FieldStatusRow
-                    isComplete={isFieldComplete(
-                      field,
-                      record.currentSignerFields,
-                      enteredValues,
-                    )}
-                    isInvalid={isInvalidEntry(field)}
+                  <OpenableRow
                     key={field.id}
-                    label={`${getSummaryLabel(field)} · Page ${field.page}`}
-                    value={getCompletionValue(
-                      field,
-                      record.currentSignerFields,
-                      {
-                        ...enteredValues,
-                        localDateLabels,
-                        signerName: record.signer.name,
-                      },
-                    )}
-                  />
+                    label={`Open ${getSummaryLabel(field)} on page ${String(field.page)}`}
+                    onOpen={
+                      field.type === "signature" || field.type === "initials"
+                        ? () => {
+                            setActivePage(field.page);
+                            handleSignatureFieldClick(field);
+                          }
+                        : undefined
+                    }
+                  >
+                    <FieldStatusRow
+                      answer={
+                        hasListAnswer(field) ? (
+                          <ListAnswer
+                            field={field}
+                            isInvalid={isInvalidEntry(field)}
+                            name={getSummaryLabel(field)}
+                            onChange={(value) => {
+                              setSubmitError(null);
+                              setTextValues((current) => ({
+                                ...current,
+                                [field.id]: value,
+                              }));
+                            }}
+                            onFocus={() => setActivePage(field.page)}
+                            value={textValues[field.id] ?? ""}
+                          />
+                        ) : undefined
+                      }
+                      isComplete={isFieldComplete(
+                        field,
+                        record.currentSignerFields,
+                        enteredValues,
+                      )}
+                      isInvalid={isInvalidEntry(field)}
+                      label={`${getSummaryLabel(field)} · Page ${field.page}`}
+                      value={getCompletionValue(
+                        field,
+                        record.currentSignerFields,
+                        {
+                          ...enteredValues,
+                          localDateLabels,
+                          signerName: record.signer.name,
+                        },
+                      )}
+                    />
+                  </OpenableRow>
                 ))}
               </div>
             </section>
@@ -2945,11 +2979,14 @@ function DialogFrame({
 }
 
 function FieldStatusRow({
+  answer,
   isComplete,
   isInvalid,
   label,
   value,
 }: {
+  /** Shown under the row in place of the value, up to a wide screen. */
+  answer?: ReactNode;
   isComplete: boolean;
   /** Filled in, but with something the field cannot take. */
   isInvalid: boolean;
@@ -2957,10 +2994,12 @@ function FieldStatusRow({
   value: string;
 }) {
   return (
-    <div className="well flex items-center justify-between gap-3 rounded-xl px-3.5 py-3">
-      <div className="min-w-0">
+    <div className="well flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-3">
+      <div className="min-w-0 flex-1">
         <p className="text-xs font-semibold text-(--tertiary)">{label}</p>
-        <p className="mt-0.5 truncate text-sm font-semibold text-(--fg)">
+        <p
+          className={`mt-0.5 truncate text-sm font-semibold text-(--fg) ${answer ? "max-xl:hidden" : ""}`}
+        >
           {value}
         </p>
       </div>
@@ -2975,6 +3014,7 @@ function FieldStatusRow({
       >
         {isInvalid ? "Fix this" : isComplete ? "Complete" : "Required"}
       </span>
+      {answer}
     </div>
   );
 }
