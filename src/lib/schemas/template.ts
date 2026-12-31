@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { templatePrefillSchema } from "../field-prefill/schema.ts";
 import {
   MAX_SIGNERS_CEILING,
   recipientRoles,
@@ -125,6 +126,7 @@ export const useTemplateSchema = z.object({
   // The roles' ids in the order the form showed them, so a reorder made
   // in the meantime is refused rather than giving people the wrong fields.
   roleIds: z.array(idSchema).max(MAX_SIGNERS_CEILING).optional(),
+  prefill: templatePrefillSchema,
 });
 
 export type TemplateRole = z.infer<typeof templateRoleSchema>;

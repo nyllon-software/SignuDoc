@@ -45,6 +45,7 @@ import {
   type StorageService,
 } from "./services/storage.ts";
 import { readStoredSettings } from "./settings.ts";
+import { describeTemplatePrefillProblem } from "./field-prefill/template.ts";
 import {
   createDraftFromTemplate,
   describeTemplateDropdownProblem,
@@ -791,6 +792,12 @@ export async function bulkSendFromTemplate(
         filename: template.sourcePdfFilename,
         key: template.sourcePdfKey,
       },
+      storageService,
+    )) ??
+    (await describeTemplatePrefillProblem(
+      template.roles,
+      template.fields,
+      { filename: template.sourcePdfFilename, key: template.sourcePdfKey },
       storageService,
     ));
 

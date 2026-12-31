@@ -7,6 +7,7 @@ import {
   type AuditEventRecord,
   type EnvelopeRecord,
 } from "../schemas/envelope.ts";
+import { describePrefillEvidence } from "../field-prefill/evidence.ts";
 import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
@@ -2257,6 +2258,7 @@ function describeSignerEvidence(
     details.push(`Signature adopted by: ${methods.join(", ")}`);
   }
 
+  details.push(...describePrefillEvidence(signed?.metadata?.prefilled));
   details.push(...describeProviderSignatureEvidence(signed, redacted));
 
   if (!redacted && signed?.ipAddress) {

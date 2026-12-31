@@ -90,6 +90,12 @@ import {
 } from "./services/signing-invitation-email.ts";
 import { findSignersSharingEmailOrNone } from "./signers-sharing-email.ts";
 import { readEmbedEvidence } from "./embedding.ts";
+import {
+  describeSignedPrefills,
+  type SignedPrefill,
+} from "./field-prefill/evidence.ts";
+import { isLockedPrefill, prefillOf } from "./field-prefill/prefill.ts";
+import { answerLockedField } from "./field-prefill/signing.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
 import { signingProviderById } from "./services/signing-providers.ts";
 import {
@@ -224,8 +230,10 @@ type SigningFieldRow = {
   imageKey: string | null;
   inputMethod: "auto" | "drawn" | "typed" | null;
   label: string | null;
+  locked: boolean;
   options: string[] | null;
   page: number;
+  prefill: string | null;
   required: boolean;
   signerId: string;
   submittedAt: number | null;
@@ -590,6 +598,7 @@ function mapFieldRow(row: SigningFieldRow) {
     width: row.width,
     x: row.x,
     y: row.y,
+    ...prefillOf(row),
   });
 }
 
@@ -755,6 +764,8 @@ async function listFieldRows(
         selection_rule AS "selectionRule",
         selection_count AS "selectionCount",
         date_format AS "dateFormat",
+        prefill,
+        locked,
         submitted_at AS "submittedAt",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -1128,6 +1139,7 @@ function buildSignedAuditEvent(input: {
   embedded?: { apiKeyName: string | null; origin: string | null } | null;
   envelopeId: string;
   part11?: Part11SignatureRecord | null;
+  prefilled?: readonly SignedPrefill[];
   providerSignature?: ProviderSignatureEvidence | null;
   signatureMethods: readonly string[];
   requestMeta: SigningRequestMeta;
@@ -1159,6 +1171,7 @@ function buildSignedAuditEvent(input: {
       timezoneOffsetMinutes: input.timezoneOffsetMinutes,
       ...(input.embedded ? { embedded: input.embedded } : {}),
       ...(input.part11 ? { part11: input.part11 } : {}),
+      ...(input.prefilled?.length ? { prefilled: input.prefilled } : {}),
       ...(input.providerSignature
         ? { providerSignature: input.providerSignature }
         : {}),
@@ -2182,6 +2195,9 @@ export async function getSigningPayloadForToken(
   const currentSignerFields = context.fields
     .filter((field) => field.signerId === context.signer.id)
     .map((field) => ({
+      // Only here: nobody else is shown the sender's text until this signer
+      // has signed, and then as the value they signed with.
+      ...prefillOf(field),
       dateFormat: field.dateFormat,
       groupId: field.groupId,
       height: field.height,
@@ -2492,6 +2508,11 @@ async function assertTypedValuesFitTheirFields(
   const entries = context.fields.flatMap((field) => {
     const value = field.id ? fieldUpdates.get(field.id)?.value : null;
 
+    // The sender's text, which was checked when the envelope was sent.
+    if (isLockedPrefill(field)) {
+      return [];
+    }
+
     return (field.type === "text" || field.type === "number") && value
       ? [{ field, value }]
       : [];
@@ -2670,6 +2691,14 @@ function buildSignerSubmission(
         submittedAt,
         value: context.signer.name,
       });
+      continue;
+    }
+
+    // Signed with the sender's text, whatever the signing page sent for it.
+    const lockedAnswer = answerLockedField(field, submittedAt);
+
+    if (lockedAnswer) {
+      fieldUpdates.set(field.id, lockedAnswer);
       continue;
     }
 
@@ -2993,6 +3022,7 @@ async function submitSigningOnce(
       embedded,
       envelopeId: context.envelope.id,
       part11: part11Signature,
+      prefilled: describeSignedPrefills(currentSignerFields, fieldUpdates),
       providerSignature: providerSignature?.evidence ?? null,
       signatureMethods: [
         ...new Set(

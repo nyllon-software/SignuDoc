@@ -35,6 +35,9 @@ const bodySchema = z
         { message: "Metadata must be at most 2048 bytes of JSON." },
       )
       .optional(),
+    // Prefilled text for this envelope, by the label of the template's text
+    // fields. createDraftFromTemplate checks the texts and the labels.
+    prefill: z.record(z.string(), z.string()).optional(),
     send: apiSendOptionsSchema.optional(),
     signers: z
       .array(
@@ -100,6 +103,7 @@ export async function POST(request: Request, context: Context) {
         text,
         async (remember) => {
           const draft = await createDraftFromTemplate(api.actor.userId, id, {
+            prefill: body.data.prefill,
             signers: body.data.signers,
             title: body.data.title,
           });

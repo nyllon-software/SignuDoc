@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
 
+import { prefillOf } from "./field-prefill/prefill.ts";
+import {
+  describeTemplatePrefillProblem,
+  fillTemplateFields,
+} from "./field-prefill/template.ts";
+import {
+  readTextFields,
+  type TemplateTextField,
+} from "./field-prefill/text-fields.ts";
 import {
   type DbExecutor,
   type DbPool,
@@ -131,6 +140,8 @@ export type TemplateListItem = {
   /** Where to finish setting it up, when it is not ready and can be. */
   setUpHref: string | null;
   sharedWithTeams: boolean;
+  /** Its text fields that have a label or prefilled text. */
+  textFields: TemplateTextField[];
 };
 
 /** A template that was used or deleted, for the route's audit record. */
@@ -326,6 +337,7 @@ export async function listTemplatesForUser(
           ? `/templates/${encodeURIComponent(row.id)}/prepare`
           : null,
       sharedWithTeams: row.sharedWithTeams,
+      textFields: readTextFields(row.fields, row.roles),
     };
   });
 }
@@ -506,6 +518,17 @@ export async function getTemplateForBulkSend(
     if (dropdownProblem) {
       throw new TemplateError(dropdownProblem, 400);
     }
+
+    const prefillProblem = await describeTemplatePrefillProblem(
+      roles.data,
+      row.fields,
+      { filename: row.sourcePdfFilename, key: row.sourcePdfKey },
+      storageService,
+    );
+
+    if (prefillProblem) {
+      throw new TemplateError(prefillProblem, 400);
+    }
   }
 
   return {
@@ -617,6 +640,8 @@ export async function saveEnvelopeAsTemplate(
               groupId: field.groupId,
               height: field.height,
               label: field.label,
+              // The sender's own text, never what a signer entered.
+              ...prefillOf(field),
               options: field.options,
               page: field.page,
               required: field.required,
@@ -845,6 +870,9 @@ export async function createDraftFromTemplate(
     );
   }
 
+  // Refuses a label the template does not have before anything is made.
+  const filledFields = fillTemplateFields(fields.data, parsedInput.prefill);
+
   let sourcePdf: Uint8Array;
 
   try {
@@ -902,7 +930,7 @@ export async function createDraftFromTemplate(
       userId,
       envelopeId,
       {
-        fields: fields.data.map((field) => ({
+        fields: filledFields.map((field) => ({
           ...field,
           // A template set up in the editor keeps its fields' ids. Each
           // draft made from it gets new ones, as ids are unique across

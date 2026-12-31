@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { getDb, type DbExecutor, type DbPool } from "../db/connection.ts";
+import { apiPrefillShape } from "../field-prefill/schema.ts";
 import {
   createDraftEnvelope,
   deleteDraftEnvelope,
@@ -100,6 +101,7 @@ const apiFieldSchema = z.object({
   label: z.string().trim().max(120).optional(),
   options: z.array(z.string()).optional(),
   page: z.number().int().positive(),
+  ...apiPrefillShape,
   required: z.boolean().optional(),
   selectionCount: z.number().int().optional(),
   selectionRule: z.enum(selectionRules).optional(),
@@ -326,8 +328,10 @@ export async function createEnvelopeForApi(
           groupId: field.groupId,
           height: field.height,
           label: field.label,
+          locked: field.locked,
           options: field.options,
           page: field.page,
+          prefill: field.prefill,
           // A checkbox group's rule says whether its boxes need an answer.
           required: field.selectionRule
             ? selectionRuleNeedsAnswer(field.selectionRule)

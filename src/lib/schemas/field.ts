@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { checkPrefill, prefillFieldShape } from "../field-prefill/schema.ts";
 import {
   MAX_CHECKBOX_GROUP_BOXES,
   MAX_FIELD_OPTION_LENGTH,
@@ -81,8 +82,11 @@ export const fieldPlacementSchema = z
       .optional(),
     // What a date field stamps. Left out, it stamps the day.
     dateFormat: z.enum(dateFormats).optional(),
+    ...prefillFieldShape,
   })
   .superRefine((field, ctx) => {
+    checkPrefill(field, ctx);
+
     if (field.label !== undefined && !isWellFormedUnicode(field.label)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
