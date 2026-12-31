@@ -43,3 +43,16 @@ test("without the names, as on the signers' certificate, it still says which fil
   ]);
   assert.deepEqual(describeDocumentReplacedEvidence({}), []);
 });
+
+test("a document replaced while it was out says why, and what no longer counts", () => {
+  const sent = { ...metadata, reason: "Wrong term", whileSent: true };
+
+  assert.equal(
+    describeDocumentReplacedEvent(sent),
+    "Document replaced: nda-acme.pdf (3 pages) by nda-v2.pdf (1 page) — Wrong term",
+  );
+  assert.deepEqual(describeDocumentReplacedEvidence(sent).slice(-2), [
+    "reason: Wrong term",
+    "replaced while out for signature, before anyone had signed; earlier signing links and agreements to sign electronically no longer counted",
+  ]);
+});

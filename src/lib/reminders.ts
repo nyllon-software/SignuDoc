@@ -37,6 +37,7 @@ import {
   subjectForSigner,
 } from "./services/signing-invitation-email.ts";
 import { findSignersSharingEmailOrNone } from "./signers-sharing-email.ts";
+import { readReplacementLine } from "./document-versions/replacement-email.ts";
 import { isEmbeddedEnvelope } from "./embedding.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
 import {
@@ -258,6 +259,8 @@ function buildReminderEmail(input: {
   expiresAt?: number | null;
   kind: ReminderRequest["kind"];
   part11?: boolean;
+  /** Says that the document was replaced since they were first asked. */
+  replacementLine: string | null;
   senderName: string;
   /** Another signer has the same address: name who this one is for. */
   sharedAddress?: boolean;
@@ -293,6 +296,7 @@ function buildReminderEmail(input: {
     "",
     introLine,
     "",
+    ...(input.replacementLine ? [input.replacementLine, ""] : []),
     `${action.linkText} here:`,
     input.signingUrl,
     ...(sharedAddressLine ? ["", sharedAddressLine] : []),
@@ -304,6 +308,7 @@ function buildReminderEmail(input: {
   const htmlBody = [
     `<p>Hi ${escapeHtml(input.signerName)},</p>`,
     `<p>${escapeHtml(introLine)}</p>`,
+    input.replacementLine ? `<p>${escapeHtml(input.replacementLine)}</p>` : "",
     `<p><a href="${escapeHtml(input.signingUrl)}">${escapeHtml(action.linkText)}</a></p>`,
     sharedAddressLine ? `<p>${escapeHtml(sharedAddressLine)}</p>` : "",
     deadlineLine ? `<p>${escapeHtml(deadlineLine)}</p>` : "",
@@ -616,6 +621,11 @@ async function deliverReminder(
           expiresAt: persisted.envelopeExpiresAt,
           kind,
           part11: persisted.envelopePart11,
+          replacementLine: await readReplacementLine(
+            persisted.envelopeId,
+            persisted.signerId,
+            database,
+          ),
           senderName: persisted.senderName,
           sharedAddress: sharingEmail.has(persisted.signerId),
           signerEmail: persisted.signerEmail,

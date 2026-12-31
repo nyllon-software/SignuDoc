@@ -88,6 +88,8 @@ import {
   buildSigningInvitationEmail,
   subjectForSigner,
 } from "./services/signing-invitation-email.ts";
+import { sinceLastReplacementSql } from "./document-versions/events.ts";
+import { stillHasDocument } from "./document-versions/versions.ts";
 import { findSignersSharingEmailOrNone } from "./signers-sharing-email.ts";
 import { readEmbedEvidence } from "./embedding.ts";
 import { issueSigningLink } from "./services/signing-links.ts";
@@ -915,12 +917,19 @@ async function recordViewedEventOnce(
           -- A corrected signer keeps the row id, so the first view by the
           -- person now at that address is recorded too.
           AND lower(metadata->>'signerEmail') = lower($3)
+          -- So is the first view of a document that replaced another.
+          AND ${sinceLastReplacementSql("audit_events")}
         LIMIT 1
       `,
       [context.envelope.id, context.signer.id, context.signer.email],
     );
 
     if (existing) {
+      return;
+    }
+
+    // The page was opened on a document that was replaced since.
+    if (!(await stillHasDocument(context.envelope, tx))) {
       return;
     }
 

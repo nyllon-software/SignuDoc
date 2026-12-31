@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 import { expect, type Page, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
 import pg from "pg";
 
 import { e2eDatabaseUrl } from "../playwright.config";
@@ -10,8 +11,9 @@ import { extractLink, waitForEmail } from "./support/outbox";
 import { writeLargePdf, writeSamplePdf } from "./support/sample-pdf";
 import { startSignInWindowAfresh } from "./support/sign-in-limit";
 
-// A sender puts another PDF in the place of a draft's, and keeps the earlier
-// one. admin.setup.ts sets up the install first.
+// A sender puts another PDF in the place of a draft's, and
+// again while the envelope is out for signature, and keeps the earlier ones.
+// admin.setup.ts sets up the install first.
 
 const PHONE = { height: 844, width: 390 };
 const DESKTOP = { height: 900, width: 1440 };
@@ -56,7 +58,51 @@ async function whatTheEditorDraws(page: Page) {
     });
 }
 
-test("a sender replaces the document of a draft, and keeps the earlier one", async ({
+/** Opens the link as a signer and agrees to sign electronically. */
+async function agreeToSign(page: Page, link: string) {
+  await page.goto(link);
+
+  const consent = page.getByRole("dialog", { name: "Before you sign" });
+
+  await consent
+    .getByRole("checkbox", {
+      name: "I agree to use electronic records and signatures",
+    })
+    .check();
+  await consent.getByRole("button", { name: "Agree and continue" }).click();
+  await expect(consent).toBeHidden();
+}
+
+async function finishSigning(page: Page) {
+  await page.getByRole("button", { exact: true, name: "Signature" }).click();
+  await page
+    .getByRole("dialog", { name: "Add your signature" })
+    .getByRole("button", { name: "Apply signature" })
+    .click();
+  await page.getByRole("button", { name: "Finish" }).click();
+  await page
+    .getByRole("dialog", { name: "Finish signing?" })
+    .getByRole("button", { name: "Finish signing" })
+    .click();
+}
+
+/** One page with a title and a line to sign on, of that size. */
+async function writePage(filePath: string, size: [number, number]) {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage(size);
+
+  page.drawText("The final agreement", { size: 18, x: 72, y: 700 });
+  page.drawText("Signature: ______________________", {
+    size: 12,
+    x: 72,
+    y: 300,
+  });
+  await writeFile(filePath, await pdf.save());
+
+  return filePath;
+}
+
+test("a sender replaces a document, as a draft and out for signature, and keeps the earlier ones", async ({
   browser,
   page: adminPage,
 }, testInfo) => {
@@ -284,10 +330,13 @@ test("a sender replaces the document of a draft, and keeps the earlier one", asy
       await pressSend(page);
       await expect(page).toHaveURL(/\/envelopes\/[^/]+$/);
       await expect(page.getByText("Earlier versions")).toBeVisible();
-      await expect(replaceButton).toHaveCount(0);
+      await expect(replaceButton).toBeVisible();
 
       await adminPage.goto(`/envelopes/${envelopeId}`);
       await expect(adminPage.getByText("Earlier versions")).toBeVisible();
+      await expect(
+        adminPage.getByRole("button", { name: "Replace document" }),
+      ).toHaveCount(0);
       expect((await adminPage.request.get(earlierUrl)).status()).toBe(200);
 
       const { rows } = await database.query<{ file: string }>(
@@ -302,56 +351,170 @@ test("a sender replaces the document of a draft, and keeps the earlier one", asy
       expect(rows).toEqual([{ file: "original, version 1" }]);
     });
 
-    await test.step("the signer gets the new document, nothing of the earlier one, and signs", async () => {
-      const invitation = await waitForEmail({
-        template: "signing_invitation",
-        to: signerEmail,
-      });
-      const signerContext = await browser.newContext({ viewport: DESKTOP });
-      const signerPage = await signerContext.newPage();
-
-      const link = extractLink(invitation.text, "/sign/");
-
-      await signerPage.goto(link);
-
-      const consent = signerPage.getByRole("dialog", {
-        name: "Before you sign",
-      });
-
-      await expect(consent).toBeVisible();
-      expect(await signerPage.content()).not.toContain("wrong.pdf");
-      expect((await signerPage.request.get(earlierUrl)).status()).toBe(401);
-      await consent
-        .getByRole("checkbox", {
-          name: "I agree to use electronic records and signatures",
-        })
-        .check();
-      await consent.getByRole("button", { name: "Agree and continue" }).click();
-      await expect(consent).toBeHidden();
-
+    const signerContext = await browser.newContext({ viewport: DESKTOP });
+    const signerPage = await signerContext.newPage();
+    const served = async (link: string) => {
       const token = /\/sign\/([^/?#]+)/.exec(link)![1]!;
-      const served = await signerPage.request.get(
+      const answer = await signerPage.request.get(
         `/api/signing/${token}/document`,
       );
 
-      expect(served.status()).toBe(200);
-      expect(
-        (await served.body()).equals(
-          await readFile(testInfo.outputPath("right.pdf")),
+      return { body: await answer.body(), status: answer.status() };
+    };
+    const invitation = () =>
+      waitForEmail({ template: "signing_invitation", to: signerEmail });
+    const firstLink = extractLink((await invitation()).text, "/sign/");
+
+    await test.step("the signer gets the new document and nothing of the earlier one", async () => {
+      await agreeToSign(signerPage, firstLink);
+      expect(await signerPage.content()).not.toContain("wrong.pdf");
+      expect((await signerPage.request.get(earlierUrl)).status()).toBe(401);
+      expect((await served(firstLink)).body).toEqual(
+        await readFile(testInfo.outputPath("right.pdf")),
+      );
+    });
+
+    await test.step("the sender replaces it again, on a phone, after checking the fields", async () => {
+      await page.setViewportSize(PHONE);
+      await page.reload();
+      await replaceButton.focus();
+      await page.keyboard.press("Enter");
+      await expect(dialog).toContainText("Sasha Signer will get an email");
+      await expect(dialog.getByRole("button", { name: "Next" })).toBeDisabled();
+      await dialog
+        .getByLabel("New PDF")
+        .setInputFiles(
+          await writePage(testInfo.outputPath("a4.pdf"), [595, 842]),
+        );
+      await dialog.getByLabel("Reason").fill("The term was wrong.");
+      await dialog.getByRole("button", { name: "Next" }).click();
+      await expect(dialog.getByRole("alert")).toContainText(
+        "Page 1 of the new PDF has another size than before",
+      );
+      await dialog
+        .getByLabel("New PDF")
+        .setInputFiles(
+          await writePage(testInfo.outputPath("final.pdf"), [612, 792]),
+        );
+      await expect(dialog.getByRole("alert")).toHaveCount(0);
+      await expect(dialog.locator("img")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("sent-choose.png") });
+      await dialog.getByLabel("Reason").focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+
+      const check = page.getByRole("dialog", {
+        name: "Check the new document",
+      });
+
+      await expect(
+        check
+          .getByRole("list", { name: "Fields on page 1" })
+          .getByRole("listitem", { name: "Signature, Sasha Signer" }),
+      ).toBeVisible();
+      await expect
+        .poll(() => whatTheEditorDraws(page))
+        .toMatchObject({ title: true });
+      await page.screenshot({ path: testInfo.outputPath("sent-check.png") });
+
+      const confirm = check.getByRole("button", {
+        name: "Replace and email Sasha Signer",
+      });
+
+      await confirm.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath("sent-confirm.png") });
+      await confirm.focus();
+      await page.keyboard.press("Enter");
+
+      const done = page.getByRole("dialog", { name: "Document replaced" });
+
+      await expect(done.getByRole("status")).toContainText(
+        "Sasha Signer got an email with the reason and a new link.",
+      );
+      await page.screenshot({ path: testInfo.outputPath("sent-done.png") });
+      await done.getByRole("button", { name: "Close" }).click();
+      await expect(page.getByText("final.pdf").first()).toBeVisible();
+      await expect(
+        page.getByText(
+          "Document replaced: right.pdf (1 page) by final.pdf (1 page) — The term was wrong.",
         ),
-      ).toBe(true);
-      await signerPage
-        .getByRole("button", { exact: true, name: "Signature" })
-        .click();
-      await signerPage
-        .getByRole("dialog", { name: "Add your signature" })
-        .getByRole("button", { name: "Apply signature" })
-        .click();
-      await signerPage.getByRole("button", { name: "Finish" }).click();
-      await signerPage
-        .getByRole("dialog", { name: "Finish signing?" })
-        .getByRole("button", { name: "Finish signing" })
-        .click();
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    });
+
+    await test.step("nobody else can", async () => {
+      const upload = {
+        multipart: {
+          file: {
+            buffer: await readFile(testInfo.outputPath("right.pdf")),
+            mimeType: "application/pdf",
+            name: "right.pdf",
+          },
+          replacement: JSON.stringify({
+            reason: "Not mine",
+            replaces: createHash("sha256")
+              .update(await readFile(testInfo.outputPath("final.pdf")))
+              .digest("hex"),
+          }),
+        },
+      };
+      const sentUrl = `/api/envelopes/${envelopeId}/document-versions/sent`;
+
+      expect((await adminPage.request.post(sentUrl, upload)).status()).toBe(
+        404,
+      );
+      expect((await signerPage.request.post(sentUrl, upload)).status()).toBe(
+        401,
+      );
+
+      // Nor the sender without a reason.
+      const { replaces } = JSON.parse(upload.multipart.replacement) as {
+        replaces: string;
+      };
+      const unexplained = await page.request.post(sentUrl, {
+        multipart: {
+          ...upload.multipart,
+          replacement: JSON.stringify({ reason: " ", replaces }),
+        },
+      });
+
+      expect(unexplained.status()).toBe(400);
+      expect(await unexplained.json()).toEqual({
+        error: "Give a reason for the signers.",
+      });
+    });
+
+    await test.step("the page the signer had open signs nothing any more", async () => {
+      await finishSigning(signerPage);
+      await expect(
+        signerPage.getByRole("heading", { name: "This link has expired" }),
+      ).toBeVisible();
+      await signerPage.screenshot({
+        path: testInfo.outputPath("signer-refused.png"),
+      });
+      expect((await served(firstLink)).status).toBe(410);
+    });
+
+    await test.step("the new email says why, and its link signs the new document", async () => {
+      const email = await invitation();
+      const link = extractLink(email.text, "/sign/");
+
+      expect(link).not.toBe(firstLink);
+      expect(email.subject).toContain("New version of");
+      expect(email.text).toContain("The term was wrong.");
+      await agreeToSign(signerPage, link);
+      expect((await served(link)).body).toEqual(
+        await readFile(testInfo.outputPath("final.pdf")),
+      );
+      await page.setViewportSize(DESKTOP);
+      await finishSigning(signerPage);
       await expect(signerPage).toHaveURL(/\/sign\/[^/]+\/done/);
       await signerContext.close();
 
@@ -361,6 +524,13 @@ test("a sender replaces the document of a draft, and keeps the earlier one", asy
       );
 
       expect(rows).toEqual([{ status: "completed" }]);
+      await page.reload();
+      await expect(page.getByText("Earlier versions")).toBeVisible();
+      await expect(replaceButton).toHaveCount(0);
+      await page.screenshot({
+        fullPage: true,
+        path: testInfo.outputPath("completed.png"),
+      });
     });
   } finally {
     await database.end();

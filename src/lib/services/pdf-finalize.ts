@@ -8,6 +8,7 @@ import {
   type EnvelopeRecord,
 } from "../schemas/envelope.ts";
 import type { FieldRecord } from "../schemas/field.ts";
+import { sinceLastReplacement } from "../document-versions/events.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
 import { hasSharedSigningStep, signingStepOf } from "../signing-steps.ts";
@@ -2175,7 +2176,8 @@ function describeSignerEvidence(
   auditEvents: readonly AuditEventRecord[],
   redacted: boolean,
 ): string[] {
-  const forSigner = auditEvents.filter(
+  // An agreement given on an earlier document no longer counts.
+  const forSigner = sinceLastReplacement(auditEvents).filter(
     (event) => event.metadata?.signerId === signer.id,
   );
   const details: string[] = [];

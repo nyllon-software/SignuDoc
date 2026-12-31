@@ -88,9 +88,13 @@ export function describeDocumentReplacedEvent(
   const before = readMetadataString(metadata, "previousFilename");
   const after = readMetadataString(metadata, "filename");
 
-  return before && after
-    ? `Document replaced: ${withDetails(before, describeCount(metadata?.previousPageCount, "page"))} by ${withDetails(after, describeCount(metadata?.pageCount, "page"))}`
-    : "Document replaced";
+  const reason = readMetadataString(metadata, "reason");
+  const files =
+    before && after
+      ? `Document replaced: ${withDetails(before, describeCount(metadata?.previousPageCount, "page"))} by ${withDetails(after, describeCount(metadata?.pageCount, "page"))}`
+      : "Document replaced";
+
+  return reason ? `${files} — ${reason}` : files;
 }
 
 /**
@@ -100,7 +104,8 @@ export function describeDocumentReplacedEvent(
 export function describeDocumentReplacedEvidence(
   metadata: Record<string, unknown>,
 ): string[] {
-  const { removedFields, version } = metadata;
+  const { removedFields, version, whileSent } = metadata;
+  const reason = readMetadataString(metadata, "reason");
 
   if (typeof version !== "number") {
     return [];
@@ -126,6 +131,12 @@ export function describeDocumentReplacedEvidence(
     ...(typeof removedFields === "number" && removedFields > 0
       ? [
           `${describeCount(removedFields, "field") ?? ""} removed with the pages`,
+        ]
+      : []),
+    ...(reason ? [`reason: ${reason}`] : []),
+    ...(whileSent === true
+      ? [
+          "replaced while out for signature, before anyone had signed; earlier signing links and agreements to sign electronically no longer counted",
         ]
       : []),
   ];

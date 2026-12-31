@@ -30,7 +30,7 @@ export default async function EnvelopeDetailPage({
   let initialState: "error" | "not-found" | undefined;
   let canDeleteFinished = false;
   let canShareTemplates = false;
-  let draftOwnerId: string | null = null;
+  let senderUserId: string | null = null;
   let ownerLabel: string | undefined;
   let ownerListView: "all" | "team" = "all";
   let scheduledDeletion: EnvelopeDeletionNotice | undefined;
@@ -46,10 +46,7 @@ export default async function EnvelopeDetailPage({
       ? await getEnvelopeDetailDataForUser(access.ownerUserId, id, getDb())
       : null;
     initialState = detailRecord ? undefined : "not-found";
-    draftOwnerId =
-      access?.viewerIsOwner && detailRecord?.status === "draft"
-        ? access.ownerUserId
-        : null;
+    senderUserId = access?.viewerIsOwner ? access.ownerUserId : null;
     ownerLabel =
       access && !access.viewerIsOwner ? formatEnvelopeOwner(access) : undefined;
     // Only an administrator may delete a finished envelope.
@@ -88,7 +85,7 @@ export default async function EnvelopeDetailPage({
       canShareTemplates={canShareTemplates}
       documentPanel={
         detailRecord ? (
-          <DocumentPanel editorUserId={draftOwnerId} envelopeId={id} />
+          <DocumentPanel envelopeId={id} senderUserId={senderUserId} />
         ) : null
       }
       envelopeId={id}

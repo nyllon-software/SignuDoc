@@ -7,6 +7,7 @@ import {
   type DbExecutor,
   type DbPool,
 } from "../db/connection.ts";
+import { sinceLastReplacementSql } from "../document-versions/events.ts";
 import { signingStepOf } from "../signing-steps.ts";
 import type {
   EnvelopeStatus,
@@ -156,6 +157,8 @@ async function readSigners(
             AND a.metadata->>'signerId' = s.id
             -- A corrected signer keeps the id but not the old person's view.
             AND lower(a.metadata->>'signerEmail') = lower(s.email)
+            -- Nor does a view of a document that was replaced since count.
+            AND ${sinceLastReplacementSql("a")}
         ) AS "viewedAt"
       FROM signers s
       WHERE s.envelope_id = ANY($1)

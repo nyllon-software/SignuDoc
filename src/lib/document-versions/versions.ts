@@ -50,6 +50,7 @@ export type CurrentDocument = {
   filename: string;
   pageCount: number;
   sha256: string;
+  status: string;
 };
 
 export async function readCurrentDocument(
@@ -62,12 +63,34 @@ export async function readCurrentDocument(
       SELECT
         page_count AS "pageCount",
         source_pdf_filename AS filename,
-        source_pdf_hash AS sha256
+        source_pdf_hash AS sha256,
+        status
       FROM envelopes
       WHERE id = $1
     `,
     [envelopeId],
   );
+}
+
+/**
+ * Whether the envelope has the document it had when it was read. Its row is
+ * held from here on, so a replacement comes before this or after all that
+ * the transaction does.
+ */
+export async function stillHasDocument(
+  envelope: { id: string; sourcePdfKey: string },
+  tx: DbExecutor,
+): Promise<boolean> {
+  const { rowCount } = await tx.query(
+    `
+      SELECT 1 FROM envelopes
+      WHERE id = $1 AND source_pdf_key = $2
+      FOR SHARE
+    `,
+    [envelope.id, envelope.sourcePdfKey],
+  );
+
+  return rowCount === 1;
 }
 
 /** See browserCopyName. Another one for each document an envelope has had. */

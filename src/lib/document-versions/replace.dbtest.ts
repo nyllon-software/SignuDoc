@@ -422,7 +422,7 @@ test("it is refused for anyone else, after sending, and for a file that will not
     ]);
     await assert.rejects(
       replace(draft, body),
-      refused(409, /Only the document of a draft/),
+      refused(409, /no longer a draft/),
     );
   }
 
@@ -645,7 +645,7 @@ test("a replacement that comes while the draft is being sent waits, and is refus
     waiting.catch(() => undefined);
     await waitUntilBlockedBy(database, holder);
     await holder.query("commit");
-    await assert.rejects(waiting, refused(409, /Only the document of a draft/));
+    await assert.rejects(waiting, refused(409, /no longer a draft/));
   } finally {
     holder.release();
   }

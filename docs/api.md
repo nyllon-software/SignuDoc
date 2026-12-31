@@ -335,15 +335,16 @@ can ignore the ones that are not its own. An install can have 10 endpoints.
 
 ### Events
 
-| Event                | When                                                                                         |
-| -------------------- | -------------------------------------------------------------------------------------------- |
-| `envelope.sent`      | The envelope was sent. `data.signer` is the first signer, now invited.                       |
-| `signer.viewed`      | A signer opened it for the first time.                                                       |
-| `signer.signed`      | A signer signed, or an approver approved. `data.signer` is who.                              |
-| `envelope.completed` | Everyone signed. The signed PDF and the certificate are ready to download when this arrives. |
-| `envelope.declined`  | A signer declined, or an approver rejected. `data.reason` is the reason they gave, if any.   |
-| `envelope.voided`    | The sender voided it. `data.reason` is why, if given.                                        |
-| `envelope.expired`   | Its deadline passed before everyone signed.                                                  |
+| Event                        | When                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------- |
+| `envelope.sent`              | The envelope was sent. `data.signer` is the first signer, now invited.                       |
+| `signer.viewed`              | A signer opened it for the first time.                                                       |
+| `signer.signed`              | A signer signed, or an approver approved. `data.signer` is who.                              |
+| `envelope.completed`         | Everyone signed. The signed PDF and the certificate are ready to download when this arrives. |
+| `envelope.declined`          | A signer declined, or an approver rejected. `data.reason` is the reason they gave, if any.   |
+| `envelope.voided`            | The sender voided it. `data.reason` is why, if given.                                        |
+| `envelope.expired`           | Its deadline passed before everyone signed.                                                  |
+| `envelope.document_replaced` | The sender replaced the PDF that was out for signature. `data.reason` is why.                |
 
 ### What arrives
 

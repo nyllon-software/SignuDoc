@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { replaceDraftDocument } from "@/lib/document-versions/replace";
+import {
+  type Actor,
+  replaceDraftDocument,
+  type SourcePdf,
+} from "@/lib/document-versions/replace";
+import { reasonSchema } from "@/lib/document-versions/reason";
+import { replaceSentDocument } from "@/lib/document-versions/replace-sent";
 import { readEarlierVersion } from "@/lib/document-versions/versions";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
@@ -33,10 +39,24 @@ function refuse(error: string, status: number) {
   return NextResponse.json({ error }, { headers: noStore, status });
 }
 
-/** Replaces the PDF of a draft. For its sender alone, as editing it is. */
-export async function answerDocumentReplacement(
+const RELOAD_MESSAGE = "Reload the page and choose the PDF again.";
+const documentHashSchema = z.string().regex(/^[a-f0-9]{64}$/, RELOAD_MESSAGE);
+
+/**
+ * Reads a new PDF for an envelope from the request and hands it over, with
+ * the text that came with it. For the envelope's sender alone, as editing a
+ * draft and correcting a signer are.
+ */
+async function answerReplacement(
   request: Request,
-  envelopeId: string,
+  label: { key: string; schema: z.ZodType<string> },
+  /** A limit of its own, after the one on uploads. */
+  isLimited: (userId: string) => Promise<Response | null>,
+  replace: (
+    sender: Actor & { name: string; userId: string },
+    label: string,
+    sourcePdf: SourcePdf,
+  ) => Promise<unknown>,
 ): Promise<Response> {
   const session = await requireVerifiedSenderSession(request);
 
@@ -44,7 +64,7 @@ export async function answerDocumentReplacement(
     return session;
   }
 
-  const { email, id: userId } = session.user;
+  const { email, id: userId, name } = session.user;
   const ipAddress = getClientIpAddress(request.headers);
   // The limit on new drafts, counted with them: each is one more upload.
   const limited = await applyRateLimit({
@@ -56,16 +76,17 @@ export async function answerDocumentReplacement(
     windowMs: 10 * 60 * 1000,
   });
 
-  if (limited) {
-    return limited;
+  const refusal = limited ?? (await isLimited(userId));
+
+  if (refusal) {
+    refusal.headers.set("cache-control", noStore["cache-control"]);
+    return refusal;
   }
 
   const upload = await readPdfUploadRequest(request, {
     invalidMessage: "Invalid request to replace a document.",
-    labelKey: "replaces",
-    labelSchema: z
-      .string()
-      .regex(/^[a-f0-9]{64}$/, "Reload the page and choose the PDF again."),
+    labelKey: label.key,
+    labelSchema: label.schema,
     userId,
   });
 
@@ -75,15 +96,16 @@ export async function answerDocumentReplacement(
 
   try {
     return NextResponse.json(
-      await replaceDraftDocument(
-        userId,
-        envelopeId,
-        { replaces: upload.label, sourcePdf: await upload.readSourcePdf() },
+      await replace(
         {
           email,
           ipAddress,
+          name: typeof name === "string" && name.trim() ? name : email,
           userAgent: getRequestUserAgent(request.headers),
+          userId,
         },
+        upload.label,
+        await upload.readSourcePdf(),
       ),
       { headers: noStore, status: 201 },
     );
@@ -102,15 +124,97 @@ export async function answerDocumentReplacement(
     logRouteError(error, {
       category: "document_replacement_failure",
       ipAddress,
-      message: "Unexpected failure while replacing a draft's document.",
+      message: "Unexpected failure while replacing a document.",
       path: getRequestPathname(request),
       userId,
     });
 
-    return refuse("Unable to replace this document.", 500);
+    // The change may be stored all the same: the connection to the database
+    // can be lost right after.
+    return refuse(
+      "Unable to replace this document. Reload the page to see which one the envelope has, and try again.",
+      500,
+    );
   } finally {
     await upload.cleanUp();
   }
+}
+
+/** Replaces the PDF of a draft. */
+export async function answerDocumentReplacement(
+  request: Request,
+  envelopeId: string,
+): Promise<Response> {
+  return answerReplacement(
+    request,
+    { key: "replaces", schema: documentHashSchema },
+    () => Promise.resolve(null),
+    ({ userId, ...actor }, replaces, sourcePdf) =>
+      replaceDraftDocument(userId, envelopeId, { replaces, sourcePdf }, actor),
+  );
+}
+
+const sentReplacementSchema = z.object({
+  reason: reasonSchema,
+  replaces: documentHashSchema,
+});
+
+function readSentReplacement(label: string) {
+  let value: unknown;
+
+  try {
+    value = JSON.parse(label);
+  } catch {
+    // Refused below.
+  }
+
+  return sentReplacementSchema.safeParse(value);
+}
+
+/**
+ * Replaces the PDF of an envelope that is out for signature. The document it
+ * replaces and the reason come as one text beside the PDF, in JSON.
+ */
+export async function answerSentDocumentReplacement(
+  request: Request,
+  envelopeId: string,
+): Promise<Response> {
+  return answerReplacement(
+    request,
+    {
+      key: "replacement",
+      schema: z.string().superRefine((label, context) => {
+        const { error } = readSentReplacement(label);
+
+        if (error) {
+          context.addIssue({
+            code: "custom",
+            message:
+              error.issues[0]?.path.length === 0
+                ? RELOAD_MESSAGE
+                : (error.issues[0]?.message ?? RELOAD_MESSAGE),
+          });
+        }
+      }),
+    },
+    // Each one emails everyone who has been asked to sign.
+    (userId) =>
+      applyRateLimit({
+        category: "sent_document_replace",
+        key: buildRateLimitKey(["sent-document-replace", userId, envelopeId]),
+        limit: 10,
+        request,
+        userId,
+        windowMs: 60 * 60 * 1000,
+      }),
+    ({ userId, ...actor }, label, sourcePdf) =>
+      replaceSentDocument(
+        userId,
+        envelopeId,
+        { ...sentReplacementSchema.parse(JSON.parse(label)), sourcePdf },
+        actor,
+      ),
+  );
 }
 
 /**

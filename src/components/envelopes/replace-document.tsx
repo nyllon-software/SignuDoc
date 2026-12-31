@@ -1,7 +1,6 @@
 "use client";
 
-import { UploadIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { ShellButton } from "@/components/shared/form-shell";
 import {
@@ -11,58 +10,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  ChoosePdf,
+  REPLACEMENT_FAILED_MESSAGE,
+  ReplacementRefusedError,
+  sendReplacement,
+  storePicture,
+  useChosenPdf,
+} from "@/components/envelopes/choose-pdf";
 import type { ReplacedDocument } from "@/lib/document-versions/replace";
 import { cacheDraftPdfBlob } from "@/lib/draft-pdf-cache";
 import { describePdfPreviewFailure } from "@/lib/pdf-preview-error";
-import {
-  buildEnvelopeThumbnailUrl,
-  renderPdfThumbnail,
-} from "@/lib/pdf-thumbnail";
 import { assertPdfPreviewRenderable } from "@/lib/pdfjs-client";
-
-const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
-const FAILED_MESSAGE = "Unable to replace this document. Try again.";
-
-type Chosen = { file: File; thumbnail: Promise<Blob | null> };
-
-async function sendReplacement({
-  directUploadPrefix,
-  envelopeId,
-  file,
-  sha256,
-}: {
-  directUploadPrefix: string | null;
-  envelopeId: string;
-  file: File;
-  sha256: string;
-}): Promise<Response> {
-  const url = `/api/envelopes/${encodeURIComponent(envelopeId)}/document-versions`;
-
-  if (!directUploadPrefix) {
-    const form = new FormData();
-
-    form.append("file", file);
-    form.append("replaces", sha256);
-
-    return fetch(url, { body: form, method: "POST" });
-  }
-
-  // As for a new envelope: straight to storage, then the app is told where.
-  const { uploadPresigned } = await import("@vercel/blob/client");
-  const uploadKey = `${directUploadPrefix}${crypto.randomUUID()}.pdf`;
-
-  await uploadPresigned(uploadKey, file, {
-    access: "private",
-    contentType: "application/pdf",
-    handleUploadUrl: "/api/uploads",
-  });
-
-  return fetch(url, {
-    body: JSON.stringify({ filename: file.name, replaces: sha256, uploadKey }),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-  });
-}
 
 function describeRemovedFields({
   cutGroups,
@@ -82,18 +41,6 @@ function describeRemovedFields({
     : `${removed} Some of them belonged to a group of choices, which now has fewer.`;
 }
 
-/** Keeps the picture of the new document. Drawn again if this is lost. */
-async function storePicture(
-  envelopeId: string,
-  document: string,
-  picture: Blob,
-): Promise<void> {
-  await fetch(
-    `${buildEnvelopeThumbnailUrl(envelopeId)}?document=${encodeURIComponent(document)}`,
-    { body: picture, headers: { "content-type": "image/jpeg" }, method: "PUT" },
-  ).catch(() => undefined);
-}
-
 /** The button beside a draft's document, and the dialog it opens. */
 export function ReplaceDocument({
   directUploadPrefix,
@@ -107,61 +54,11 @@ export function ReplaceDocument({
   sha256: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<Chosen | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const { choose, chosen, clear, previewUrl } = useChosenPdf();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [replaced, setReplaced] = useState<ReplacedDocument | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  // The latest choice, for the picture of one that is drawn after another
-  // was chosen.
-  const chosenRef = useRef<Chosen | null>(null);
   const prepareUrl = `/envelopes/${encodeURIComponent(envelopeId)}/prepare`;
-
-  useEffect(() => {
-    return () => {
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
-    };
-  }, [previewUrl]);
-
-  function clearChoice() {
-    chosenRef.current = null;
-    setChosen(null);
-    setPreviewUrl(null);
-  }
-
-  function choose(file: File | undefined) {
-    if (!file) {
-      return;
-    }
-
-    setError(null);
-    clearChoice();
-
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
-      setError("Only PDF files are supported. Please choose a valid PDF.");
-    } else if (file.size > MAX_FILE_SIZE_BYTES) {
-      setError("This file exceeds the 20 MB limit.");
-    } else {
-      const choice = {
-        file,
-        thumbnail: file
-          .arrayBuffer()
-          .then((buffer) => renderPdfThumbnail(new Uint8Array(buffer)))
-          .catch(() => null),
-      };
-
-      chosenRef.current = choice;
-      setChosen(choice);
-      void choice.thumbnail.then((blob) => {
-        if (blob && chosenRef.current === choice) {
-          setPreviewUrl(URL.createObjectURL(blob));
-        }
-      });
-    }
-  }
 
   function close() {
     if (saving) {
@@ -175,7 +72,7 @@ export function ReplaceDocument({
     }
 
     setOpen(false);
-    clearChoice();
+    clear();
     setError(null);
   }
 
@@ -196,37 +93,30 @@ export function ReplaceDocument({
         return;
       }
 
-      const response = await sendReplacement({
+      const answer = await sendReplacement<ReplacedDocument>({
         directUploadPrefix,
         envelopeId,
         file: chosen.file,
-        sha256,
+        label: { replaces: sha256 },
+        route: "document-versions",
       });
-      const payload = (await response.json().catch(() => null)) as
-        (ReplacedDocument & { error?: string }) | null;
-
-      if (!response.ok || !payload) {
-        setError(payload?.error ?? FAILED_MESSAGE);
-        return;
-      }
 
       // The field editor draws from this copy, the dashboard from the
       // picture. Both are made again from the stored file if this is lost.
       // Under the envelope's own name too: the version before this one looks
       // there, and would draw the earlier file after a rollback.
-      for (const name of [payload.browserCopyName, envelopeId]) {
+      for (const name of [answer.browserCopyName, envelopeId]) {
         await cacheDraftPdfBlob(name, chosen.file).catch(() => undefined);
       }
 
-      const thumbnail = await chosen.thumbnail;
-
-      if (thumbnail) {
-        await storePicture(envelopeId, payload.browserCopyName, thumbnail);
-      }
-
-      setReplaced(payload);
-    } catch {
-      setError(FAILED_MESSAGE);
+      await storePicture(envelopeId, answer.browserCopyName, chosen.thumbnail);
+      setReplaced(answer);
+    } catch (failure) {
+      setError(
+        failure instanceof ReplacementRefusedError
+          ? failure.message
+          : REPLACEMENT_FAILED_MESSAGE,
+      );
     } finally {
       setSaving(false);
     }
@@ -289,59 +179,12 @@ export function ReplaceDocument({
                   else can open it can open that PDF too.
                 </DialogDescription>
               </DialogHeader>
-              <input
-                accept=".pdf,application/pdf"
-                aria-label="New PDF"
-                className="sr-only"
+              <ChoosePdf
+                chosen={chosen}
                 disabled={saving}
-                onChange={(event) => {
-                  choose(event.target.files?.[0]);
-                  event.target.value = "";
-                }}
-                ref={inputRef}
-                tabIndex={-1}
-                type="file"
+                onChoose={(file) => setError(choose(file))}
+                previewUrl={previewUrl}
               />
-              <button
-                className="flex min-h-14 w-full items-center gap-4 rounded-2xl border-2 border-dashed border-(--border-strong) px-4 py-3 text-left text-sm outline-none transition hover:border-(--accent) focus-visible:ring-3 focus-visible:ring-ring/50"
-                disabled={saving}
-                onClick={() => inputRef.current?.click()}
-                type="button"
-              >
-                {previewUrl ? (
-                  // A blob: URL drawn in this browser from the chosen file.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    alt=""
-                    className="max-h-16 max-w-14 rounded bg-white ring-1 ring-(--border)"
-                    src={previewUrl}
-                  />
-                ) : (
-                  <UploadIcon
-                    aria-hidden="true"
-                    className="size-5 shrink-0 text-(--accent)"
-                  />
-                )}
-                <span className="min-w-0 wrap-anywhere">
-                  {chosen ? (
-                    <>
-                      <span className="block font-bold text-(--fg)">
-                        {chosen.file.name}
-                      </span>
-                      <span className="text-(--secondary)">
-                        Choose another PDF
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="block font-bold text-(--fg)">
-                        Choose a PDF
-                      </span>
-                      <span className="text-(--secondary)">20 MB max</span>
-                    </>
-                  )}
-                </span>
-              </button>
               {error ? (
                 <div className="notice notice-danger" role="alert">
                   <p>{error}</p>

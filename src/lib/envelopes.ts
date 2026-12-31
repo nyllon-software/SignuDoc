@@ -4363,6 +4363,14 @@ async function voidSentEnvelopeOnce(
       throw new VoidRouteChangedError();
     }
 
+    // Its document was replaced since. The certificates name the document.
+    if (
+      (await getEnvelopeByIdForUser(userId, envelopeId, tx))?.sourcePdfKey !==
+      envelope.sourcePdfKey
+    ) {
+      throw new VoidRouteChangedError();
+    }
+
     // The audit trail the certificates show, read with the envelope and its
     // audit chain held, so an event recorded since the page was opened is
     // on them and none can be added before the void is.

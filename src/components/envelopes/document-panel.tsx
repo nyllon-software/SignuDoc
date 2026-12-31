@@ -1,4 +1,6 @@
 import { ReplaceDocument } from "@/components/envelopes/replace-document";
+import { ReplaceSentDocument } from "@/components/envelopes/replace-sent-document";
+import { readSentDocument } from "@/lib/document-versions/sent-document";
 import {
   listEarlierVersions,
   readCurrentDocument,
@@ -12,17 +14,18 @@ const pages = (count: number) =>
   `${String(count)} ${count === 1 ? "page" : "pages"}`;
 
 /**
- * On the envelope's page: the file a draft has, with a way to replace it,
- * and the ones it had before. The page has checked that the viewer may open
- * the envelope. Nothing is shown for one that is out and never had another.
+ * On the envelope's page: the file it has, with a way for its sender to
+ * replace it while that can be done, and the ones it had before. The page has
+ * checked that the viewer may open the envelope. Nothing is shown when there
+ * is nothing to do and never was another file.
  */
 export async function DocumentPanel({
-  editorUserId,
   envelopeId,
+  senderUserId,
 }: {
-  /** The sender, while the envelope is their draft; otherwise null. */
-  editorUserId: string | null;
   envelopeId: string;
+  /** The envelope's sender when they are the one looking, otherwise null. */
+  senderUserId: string | null;
 }) {
   const database = getDb();
   const [current, earlier] = await Promise.all([
@@ -30,7 +33,27 @@ export async function DocumentPanel({
     listEarlierVersions(envelopeId, database),
   ]);
 
-  if (!current || (editorUserId === null && earlier.length === 0)) {
+  if (!current) {
+    return null;
+  }
+
+  const sent =
+    senderUserId !== null && current.status === "sent"
+      ? await readSentDocument(envelopeId, database)
+      : null;
+  const replacement =
+    senderUserId !== null && (sent || current.status === "draft")
+      ? {
+          directUploadPrefix: supportsDirectUploads()
+            ? buildPendingUploadPrefix(senderUserId)
+            : null,
+          envelopeId,
+          filename: current.filename,
+          sha256: current.sha256,
+        }
+      : null;
+
+  if (!replacement && earlier.length === 0) {
     return null;
   }
 
@@ -42,17 +65,10 @@ export async function DocumentPanel({
           <span className="font-semibold text-(--fg)">{current.filename}</span>,{" "}
           {pages(current.pageCount)}
         </p>
-        {editorUserId === null ? null : (
-          <ReplaceDocument
-            directUploadPrefix={
-              supportsDirectUploads()
-                ? buildPendingUploadPrefix(editorUserId)
-                : null
-            }
-            envelopeId={envelopeId}
-            filename={current.filename}
-            sha256={current.sha256}
-          />
+        {replacement === null ? null : sent ? (
+          <ReplaceSentDocument {...replacement} sent={sent} />
+        ) : (
+          <ReplaceDocument {...replacement} />
         )}
       </div>
       {earlier.length > 0 ? (
@@ -61,8 +77,8 @@ export async function DocumentPanel({
             Earlier versions
           </h2>
           <p className="text-sm leading-6 text-(--secondary)">
-            Kept with this envelope, for whoever can open it here. Signers never
-            see them.
+            Kept with this envelope, for whoever can open it here. Signers
+            cannot open them.
           </p>
           <ul className="mt-1">
             {earlier.map((version) => (
