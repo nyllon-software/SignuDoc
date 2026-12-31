@@ -4,6 +4,7 @@
 // allowed values come from the app's own, so they cannot drift either.
 
 import { MAX_CHECKBOX_GROUP_BOXES, selectionRules } from "../field-choices.ts";
+import { MAX_TEMPLATE_ROLE_NAME_LENGTH } from "../schemas/template.ts";
 import { getMaxSignersPerEnvelope } from "../signer-limit.ts";
 import { dateFormats } from "../signing-date.ts";
 import {
@@ -44,6 +45,13 @@ const emailErrors = {
 const envelopeResponse = (description: string) => ({
   content: {
     "application/json": { schema: { $ref: "#/components/schemas/Envelope" } },
+  },
+  description,
+});
+
+const templateResponse = (description: string) => ({
+  content: {
+    "application/json": { schema: { $ref: "#/components/schemas/Template" } },
   },
   description,
 });
@@ -382,13 +390,23 @@ export function buildOpenApiDocument(
             id: { type: "string" },
             name: { type: "string" },
             object: { const: "template", type: "string" },
+            owner: {
+              description: "Null for the key's administrator's own template.",
+              properties: { email: { type: "string" } },
+              required: ["email"],
+              type: ["object", "null"],
+            },
             roles: {
               description: "Its roles, in signing order.",
               items: { type: "string" },
               type: "array",
             },
+            shared: {
+              description: "Whether it is shared with its owner's teams.",
+              type: "boolean",
+            },
           },
-          required: ["object", "id", "name", "roles"],
+          required: ["object", "id", "name", "owner", "roles", "shared"],
           type: "object",
         },
         Upload: {
@@ -813,6 +831,107 @@ export function buildOpenApiDocument(
             ...errors,
           },
           summary: "List templates",
+        },
+        post: {
+          parameters: [idempotencyKey],
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  properties: {
+                    envelopeId: {
+                      description:
+                        "One of the key's administrator's envelopes, sent or not. Its document, fields and signing order are kept; its signers' names and addresses, and what they entered, are not.",
+                      type: "string",
+                    },
+                    name: titleSchema,
+                    roleNames: {
+                      description:
+                        'What to call each signer, in signing order, each different. Left out, they are "Signer 1", "Signer 2" and so on.',
+                      items: {
+                        maxLength: MAX_TEMPLATE_ROLE_NAME_LENGTH,
+                        minLength: 1,
+                        pattern: "\\S",
+                        type: "string",
+                      },
+                      maxItems: MAX_SIGNERS_CEILING,
+                      minItems: 1,
+                      type: "array",
+                    },
+                    shared: {
+                      default: false,
+                      description:
+                        "Share it with the teams of the key's administrator.",
+                      type: "boolean",
+                    },
+                  },
+                  required: ["envelopeId", "name"],
+                  type: "object",
+                },
+              },
+            },
+            required: true,
+          },
+          responses: {
+            "201": templateResponse("The new template."),
+            "413": errorResponse,
+            "422": errorResponse,
+            ...errors,
+          },
+          summary: "Save an envelope as a template",
+        },
+      },
+      "/templates/{id}": {
+        delete: {
+          parameters: [idParameter],
+          responses: {
+            "200": {
+              content: {
+                "application/json": {
+                  schema: {
+                    properties: {
+                      deleted: { const: true, type: "boolean" },
+                      id: { type: "string" },
+                      object: { const: "template", type: "string" },
+                    },
+                    required: ["deleted", "id", "object"],
+                    type: "object",
+                  },
+                },
+              },
+              description: "Deleted.",
+            },
+            ...errors,
+          },
+          summary: "Delete a template",
+        },
+        patch: {
+          parameters: [idParameter],
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  additionalProperties: false,
+                  properties: {
+                    shared: {
+                      description:
+                        "true shares it with its owner's teams; false makes it private again.",
+                      type: "boolean",
+                    },
+                  },
+                  required: ["shared"],
+                  type: "object",
+                },
+              },
+            },
+            required: true,
+          },
+          responses: {
+            "200": templateResponse("The template as it is now."),
+            "413": errorResponse,
+            ...errors,
+          },
+          summary: "Share your own template with your teams, or stop",
         },
       },
       "/templates/{id}/envelopes": {
