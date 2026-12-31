@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- The site audit trail says what happens to a shared template, as others send
+  from it: a change of its signers, with who they were before, a change of its
+  fields, its owner deleting it, and the administrator who gets it when its
+  owner's account is closed. Until now it had only sharing, using a teammate's
+  and an administrator deleting someone else's. Private templates stay out of
+  it, as before.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

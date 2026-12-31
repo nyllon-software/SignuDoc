@@ -935,8 +935,8 @@ export async function createDraftFromTemplate(
 
 /**
  * Deletes a template: the owner's own, or, for an administrator, one that
- * its owner shared. Returns what was deleted, so the caller can record an
- * administrator removing someone else's.
+ * its owner shared. Returns what was deleted, so the caller can record that
+ * one others could use is gone.
  */
 export async function deleteTemplate(
   userId: string,
@@ -945,8 +945,10 @@ export async function deleteTemplate(
     database = getDb(),
     storageService = createStorageService(),
   }: TemplateOptions = {},
-): Promise<TemplateReference> {
-  const template = await queryOne<TemplateReference & { sourcePdfKey: string }>(
+): Promise<TemplateReference & { wasShared: boolean }> {
+  const template = await queryOne<
+    TemplateReference & { sourcePdfKey: string; wasShared: boolean }
+  >(
     database,
     `
       SELECT
@@ -954,6 +956,7 @@ export async function deleteTemplate(
         templates.name,
         templates.user_id AS "ownerUserId",
         owner.email AS "ownerEmail",
+        templates.shared_with_teams AS "wasShared",
         templates.source_pdf_key AS "sourcePdfKey"
       ${TEMPLATE_FROM}
       WHERE templates.id = $1
@@ -988,13 +991,22 @@ export async function deleteTemplate(
     );
   }
 
-  await database.query(`DELETE FROM templates WHERE id = $1`, [templateId]);
+  const { rowCount } = await database.query(
+    `DELETE FROM templates WHERE id = $1`,
+    [templateId],
+  );
+
+  // Someone else deleted it meanwhile, and theirs is the one on record.
+  if (rowCount === 0) {
+    throw new TemplateError("Template not found.", 404);
+  }
 
   return {
     id: template.id,
     name: template.name,
     ownerEmail: template.ownerEmail,
     ownerUserId: template.ownerUserId,
+    wasShared: template.wasShared,
   };
 }
 

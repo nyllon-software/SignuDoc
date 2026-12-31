@@ -34,8 +34,7 @@ export async function DELETE(request: Request, context: TemplateRouteContext) {
       database: getDb(),
     });
 
-    // An administrator removing a template someone else shared.
-    if (deleted.ownerUserId !== session.user.id) {
+    if (deleted.wasShared) {
       await recordAdminActivity({
         event: "shared_template_deleted",
         metadata: {

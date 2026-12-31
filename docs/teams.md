@@ -41,7 +41,7 @@ A template is the private property of whoever saved it until they share it. Unde
 
 Someone removed from a team, or a team that is deleted, stops sharing at once. When the owner's account is closed, on an install that keeps its records, their shared templates move to the administrator who receives their finished envelopes, so the team does not lose the documents it works from; their private templates go with the account. A template that moves is shared with that administrator's teams from then on.
 
-Sharing and unsharing a template, using a teammate's template and an administrator deleting someone else's are recorded in the site audit trail as "Template sharing changed", "A teammate's template used" and "Someone else's template deleted".
+Sharing and unsharing a template, using a teammate's template and deleting a shared one are recorded in the site audit trail as "Template sharing changed", "A teammate's template used" and "Shared template deleted". So is a change of a shared template's signers, with who they were before, and of its fields ("Shared template changed"), and where it went when its owner's account was closed ("Shared template handed over"). Nothing is recorded of a private template.
 
 ## Upgrading and rolling back
 

@@ -19,6 +19,10 @@ import { createEmailService, type EmailService } from "./services/email.ts";
 import { recordSystemAuditEvent } from "./services/system-audit.ts";
 import { readStoredSettings } from "./settings.ts";
 import { type EnvSource, isHostedMode, resolveAppUrl } from "./utils/env.ts";
+import {
+  lockSharedTemplates,
+  recordClosedAccountTemplates,
+} from "./template-audit.ts";
 
 const DAY_IN_SECONDS = 24 * 60 * 60;
 export const STALE_DRAFT_RETENTION_DAYS = 30;
@@ -654,6 +658,9 @@ async function deleteAccountRows(
     return null;
   }
 
+  // On record below, on an install that keeps its records.
+  let sharedTemplates: Awaited<ReturnType<typeof lockSharedTemplates>> = [];
+
   if (keepFinishedEnvelopes) {
     // The account's envelopes are locked before the finished ones are
     // handed over, and stay locked until the account is gone. Signing,
@@ -675,6 +682,7 @@ async function deleteAccountRows(
       throw new AccountPurgeDeferredError(userId);
     }
 
+    sharedTemplates = await lockSharedTemplates(userId, database);
     await handOverSharedTemplates(userId, database);
   }
 
@@ -743,6 +751,11 @@ async function deleteAccountRows(
       },
       targetUserId: userId,
     },
+    database,
+  );
+  await recordClosedAccountTemplates(
+    sharedTemplates,
+    { email: closed?.email ?? null, id: userId },
     database,
   );
 

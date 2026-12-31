@@ -36,6 +36,7 @@ import {
   getMaxSignersPerEnvelope,
 } from "./signer-limit.ts";
 import { normalizeSigningSteps, SigningStepError } from "./signing-steps.ts";
+import type { OnTemplateChange } from "./template-audit.ts";
 import {
   assertRoomForTemplate,
   storeNewTemplate,
@@ -91,6 +92,7 @@ type EditableTemplateRow = {
   pageCount: number;
   pages: unknown;
   roles: unknown;
+  sharedWithTeams: boolean;
   sourcePdfFilename: string;
   sourcePdfKey: string;
 };
@@ -103,6 +105,7 @@ const EDITABLE_TEMPLATE_COLUMNS = `
   roles,
   fields,
   fields_revision AS "fieldsRevision",
+  shared_with_teams AS "sharedWithTeams",
   source_pdf_key AS "sourcePdfKey",
   source_pdf_filename AS "sourcePdfFilename"
 `;
@@ -343,6 +346,7 @@ export async function replaceTemplateRoles(
   templateId: string,
   input: unknown,
   database: DbPool = getDb(),
+  onChange?: OnTemplateChange,
 ): Promise<ReplaceTemplateRolesResult> {
   const parsedInput = replaceTemplateRolesSchema.parse(input);
   const maxSigners = getMaxSignersPerEnvelope();
@@ -429,6 +433,8 @@ export async function replaceTemplateRoles(
       ],
     );
 
+    await onChange?.({ fields, roles, was: row }, tx);
+
     return {
       redirectPath: `/templates/${encodeURIComponent(templateId)}/prepare`,
       roles,
@@ -454,6 +460,7 @@ export async function replaceTemplateFields(
   templateId: string,
   input: unknown,
   database: DbPool = getDb(),
+  onChange?: OnTemplateChange,
 ): Promise<ReplaceTemplateFieldsResult> {
   const parsedInput = replaceFieldsSchema.parse(input);
   const updatedAt = Math.floor(Date.now() / 1000);
@@ -531,6 +538,8 @@ export async function replaceTemplateFields(
       `,
       [JSON.stringify(fields), updatedAt, templateId, userId],
     );
+
+    await onChange?.({ fields, was: row }, tx);
 
     return {
       fields: preparedFields,
