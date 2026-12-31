@@ -102,6 +102,19 @@ test("the sender fills in text fields, and the signer changes only the one that 
 
     await expect(locked).toHaveText("Acme Ltd");
     await expect(locked).toHaveAttribute("aria-readonly", "true");
+
+    // On a phone the box is a few pixels tall, and all of the text is in it.
+    await signer.setViewportSize({ height: 640, width: 320 });
+    await expect
+      .poll(() =>
+        locked.evaluate((box) => [
+          box.getBoundingClientRect().height < 20,
+          box.scrollWidth - box.clientWidth,
+          box.scrollHeight - box.clientHeight,
+        ]),
+      )
+      .toEqual([true, 0, 0]);
+    await signer.setViewportSize({ height: 900, width: 1440 });
     await expect(term).toHaveValue("2 years");
     // The list of fields calls them by their labels.
     await expect(signer.getByText("Term · Page 1")).toBeVisible();
