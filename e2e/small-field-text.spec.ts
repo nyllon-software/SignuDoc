@@ -309,6 +309,18 @@ test("mobile signing keeps small answers visible during and after editing", asyn
     await expect(signerPage.getByRole("dialog")).toHaveCount(0);
   });
 
+  await test.step("the list of fields takes the same answers", async () => {
+    const onPage = signerPage.getByRole("button", { name: /^Enter text/ });
+    const inList = signerPage.getByRole("textbox", { name: "Text input" });
+
+    expect((await inList.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await inList.tap();
+    await inList.fill("From the list");
+    await expect(onPage).toHaveAccessibleName("Enter text: From the list");
+    await inList.fill("42 Maple");
+    await expect(onPage).toHaveAccessibleName("Enter text: 42 Maple");
+  });
+
   await test.step("the list of fields opens the signature", async () => {
     await signerPage
       .getByRole("button", { name: "Open Signature on page 1" })

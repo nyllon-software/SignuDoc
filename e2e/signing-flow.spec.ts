@@ -1603,7 +1603,10 @@ test("a long Text answer keeps the signing page within the window", async ({
       signerPage.evaluate(() => document.documentElement.scrollWidth);
 
     await answer.fill("Short");
-    await expect(signerPage.getByText("Short", { exact: true })).toBeVisible();
+    // The list's own box for the same answer, shown at this width.
+    await expect(
+      signerPage.getByLabel("Text input", { exact: true }),
+    ).toHaveValue("Short");
 
     const shortWidth = (await pdfPage.boundingBox())?.width ?? 0;
 

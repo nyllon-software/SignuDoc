@@ -297,7 +297,7 @@ test("a number too long for its box is flagged while typing, and a decline reaso
 
   await test.step("the signer is told while typing that the number doesn't fit", async () => {
     const { context, signerPage } = await openInvitation(browser, signer.email);
-    const number = signerPage.locator("input[inputmode=decimal]");
+    const number = signerPage.getByLabel("Enter a number", { exact: true });
 
     await number.fill("1234567890123456789012345678901234567890");
     await expect(number).toHaveAttribute("aria-invalid", "true");

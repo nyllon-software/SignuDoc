@@ -11,8 +11,10 @@ release says when it does.
 ### Added
 
 - On a touch screen, a tap that just misses a text, number or dropdown field
-  opens the nearest one within 12 pixels, and tapping a signature or initials
-  under "Assigned fields" opens it.
+  opens the nearest one within 12 pixels.
+- On a phone, a text, number or dropdown field can be filled in under
+  "Assigned fields" too, in a box of full size, and tapping a signature or
+  initials there opens it.
 
 ## [0.10.0] - 2026-12-22
 
