@@ -73,6 +73,8 @@ import {
   selectionBounds,
 } from "@/lib/field-choices";
 import { typedSignatureFontFamily } from "@/app/fonts";
+import { openNearestField } from "@/components/signing/nearest-field";
+import { OpenableRow } from "@/components/signing/openable-row";
 import { getInitials } from "@/lib/initials";
 import {
   SignatureImageError,
@@ -1395,6 +1397,7 @@ export function SigningLiveShell({
                     <div
                       className="relative overflow-hidden"
                       data-field-viewport
+                      onClick={openNearestField}
                       style={{
                         aspectRatio: `${activePageRecord?.widthPt ?? 8.5} / ${activePageRecord?.heightPt ?? 11}`,
                       }}
@@ -1572,25 +1575,37 @@ export function SigningLiveShell({
               </div>
               <div className="mt-3 space-y-2">
                 {actionSummaryFields.map((field) => (
-                  <FieldStatusRow
-                    isComplete={isFieldComplete(
-                      field,
-                      record.currentSignerFields,
-                      enteredValues,
-                    )}
-                    isInvalid={isInvalidEntry(field)}
+                  <OpenableRow
                     key={field.id}
-                    label={`${getSummaryLabel(field)} · Page ${field.page}`}
-                    value={getCompletionValue(
-                      field,
-                      record.currentSignerFields,
-                      {
-                        ...enteredValues,
-                        localDateLabels,
-                        signerName: record.signer.name,
-                      },
-                    )}
-                  />
+                    label={`Open ${getSummaryLabel(field)} on page ${String(field.page)}`}
+                    onOpen={
+                      field.type === "signature" || field.type === "initials"
+                        ? () => {
+                            setActivePage(field.page);
+                            handleSignatureFieldClick(field);
+                          }
+                        : undefined
+                    }
+                  >
+                    <FieldStatusRow
+                      isComplete={isFieldComplete(
+                        field,
+                        record.currentSignerFields,
+                        enteredValues,
+                      )}
+                      isInvalid={isInvalidEntry(field)}
+                      label={`${getSummaryLabel(field)} · Page ${field.page}`}
+                      value={getCompletionValue(
+                        field,
+                        record.currentSignerFields,
+                        {
+                          ...enteredValues,
+                          localDateLabels,
+                          signerName: record.signer.name,
+                        },
+                      )}
+                    />
+                  </OpenableRow>
                 ))}
               </div>
             </section>

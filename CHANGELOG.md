@@ -8,6 +8,12 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- On a touch screen, a tap that just misses a text, number or dropdown field
+  opens the nearest one within 12 pixels, and tapping a signature or initials
+  under "Assigned fields" opens it.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

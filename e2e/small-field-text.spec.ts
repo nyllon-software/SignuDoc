@@ -285,6 +285,44 @@ test("mobile signing keeps small answers visible during and after editing", asyn
       .toBe(true);
   }
 
+  await test.step("a tap that just misses a small field opens it", async () => {
+    const trigger = signerPage.getByRole("button", { name: /^Enter text/ });
+    const dialog = signerPage.getByRole("dialog", { name: "Enter text" });
+    const box = (await trigger.boundingBox())!;
+
+    await signerPage.touchscreen.tap(
+      box.x + box.width / 2,
+      box.y + box.height + 6,
+    );
+    await expect(dialog.getByRole("textbox")).toBeFocused();
+    // A tap in the dialog is not one beside a field: nothing else opens.
+    await dialog.getByRole("heading", { name: "Enter text" }).tap();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).tap();
+    await expect(dialog).toBeHidden();
+
+    // Further away, it means nothing.
+    await signerPage.touchscreen.tap(
+      box.x + box.width / 2,
+      box.y + box.height + 30,
+    );
+    await expect(signerPage.getByRole("dialog")).toHaveCount(0);
+  });
+
+  await test.step("the list of fields opens the signature", async () => {
+    await signerPage
+      .getByRole("button", { name: "Open Signature on page 1" })
+      .tap();
+
+    const dialog = signerPage.getByRole("dialog", {
+      name: "Add your signature",
+    });
+
+    await expect(dialog).toBeVisible();
+    await signerPage.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
   await test.step("edit a small field while the document is zoomed in", async () => {
     await signerPage.getByRole("button", { name: "Zoom in" }).tap();
     await expect(signerPage.getByText("110%", { exact: true })).toBeVisible();
