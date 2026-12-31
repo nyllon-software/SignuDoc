@@ -100,9 +100,9 @@ stands:
 - `RateLimit-Reset`: seconds until the window starts again.
 
 On top of that, each key may create 60 envelopes in 10 minutes and send 100
-in an hour, counting creates and template calls that also send. A retry that
-gets its first answer again, through an `Idempotency-Key`, counts against
-neither. Your email
+in an hour, counting creates and template calls that also send. It may save
+20 templates in 10 minutes. A retry that gets its first answer again, through
+an `Idempotency-Key`, counts against none of these. Your email
 provider's own limits usually bite first: Resend's free plan sends 100
 emails a day. An address that sends 30 bad keys in 10 minutes gets 429 for
 any more bad keys until the 10 minutes are up. Good keys from it keep
@@ -312,6 +312,9 @@ To know when something happens without asking again and again, use
 | `GET /api/v1/envelopes/{id}/files/certificate`              | read   | The certificate of completion.                                                                                                                                                                          |
 | `POST /api/v1/uploads`                                      | write  | An upload URL for a PDF over 4 MB.                                                                                                                                                                      |
 | `GET /api/v1/templates`                                     | read   | Saved templates, and those shared by people on the key owner's teams, with their roles in signing order, `shared`, and `owner` (`email`, or null for the key owner's own).                              |
+| `POST /api/v1/templates`                                    | write  | Saves one of the key owner's envelopes as a template: `envelopeId`, `name`, and optionally `roleNames` (in signing order) and `shared`. Takes an `Idempotency-Key`.                                     |
+| `PATCH /api/v1/templates/{id}`                              | write  | Shares the key owner's own template with their teams, or stops. Body: `{"shared": true}`.                                                                                                               |
+| `DELETE /api/v1/templates/{id}`                             | write  | Deletes the key owner's own template, or one that someone else shared. Envelopes made from it stay.                                                                                                     |
 | `POST /api/v1/templates/{id}/envelopes`                     | write  | An envelope from a template: `title`, `signers` (`name`, `email`, and `signatureMeaning` on Part 11 installs, one per role in order), and optionally `metadata` and `send`. Takes an `Idempotency-Key`. |
 | `GET /api/v1/webhook-deliveries`                            | read   | Webhook deliveries, newest first, with the payload each carried: `?since=` (ISO time), `?type=`, `?status=`, `?limit=`, `?cursor=`. See [Webhooks](#webhooks).                                          |
 | `GET /api/v1/openapi.json`                                  | none   | The OpenAPI 3.1 description of all of this, for code generators and API tools.                                                                                                                          |

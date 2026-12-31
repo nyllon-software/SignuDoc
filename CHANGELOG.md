@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- The API can save, share and delete templates, so an app can set up the ones
+  it sends from. `POST /api/v1/templates` saves one of the key's
+  administrator's envelopes as a template, `PATCH /api/v1/templates/{id}`
+  shares one with their teams or stops, and `DELETE /api/v1/templates/{id}`
+  deletes one. The rules are the web app's. The site audit trail says which
+  key shared a template, or deleted someone else's.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small
