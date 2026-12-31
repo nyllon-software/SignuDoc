@@ -458,6 +458,12 @@ function createFakeRetentionPool(
       return queryResult(rows);
     }
 
+    // What is recorded of them is tested on a real database, in
+    // template-audit.dbtest.ts.
+    if (sql.startsWith("SELECT id, name FROM templates")) {
+      return queryResult([]);
+    }
+
     if (sql === 'SELECT email FROM "user" WHERE id = $1') {
       const user = state.users.find((row) => row.id === values[0]);
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { SystemAuditEvent } from "@/lib/services/system-audit";
+import { describeTemplateChange } from "@/lib/template-audit-events";
 import {
   SESSION_IDLE_CHOICES,
   SESSION_MAX_HOURS_CHOICES,
@@ -54,7 +55,9 @@ const EVENT_LABELS: Record<SystemAuditEvent["event"], string> = {
   team_member_removed: "Removed from a team",
   template_sharing_changed: "Template sharing changed",
   shared_template_used: "A teammate's template used",
-  shared_template_deleted: "Someone else's template deleted",
+  shared_template_changed: "Shared template changed",
+  shared_template_deleted: "Shared template deleted",
+  shared_template_handed_over: "Shared template handed over",
   team_updated: "Team changed",
   two_factor_backup_codes_regenerated: "New backup codes made",
   two_factor_disabled: "Two-step sign-in turned off",
@@ -158,7 +161,9 @@ function describeEvent(event: SystemAuditEvent): string {
         .join(": ");
     case "template_sharing_changed":
     case "shared_template_used":
+    case "shared_template_changed":
     case "shared_template_deleted":
+    case "shared_template_handed_over":
       return [
         typeof metadata.templateName === "string"
           ? `"${metadata.templateName}"`
@@ -168,6 +173,7 @@ function describeEvent(event: SystemAuditEvent): string {
           : metadata.shared === false
             ? "private"
             : null,
+        describeTemplateChange(metadata),
         typeof metadata.ownerEmail === "string"
           ? `saved by ${metadata.ownerEmail}`
           : null,

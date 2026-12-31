@@ -5,6 +5,7 @@ import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
+import { templateChangeRecorder } from "@/lib/template-audit";
 import { replaceTemplateRoles } from "@/lib/template-editing";
 import { TemplateError } from "@/lib/templates";
 
@@ -37,6 +38,7 @@ export async function PUT(
       id,
       body,
       getDb(),
+      templateChangeRecorder({ request, user: session.user }),
     );
 
     return NextResponse.json(result, { status: 200 });
