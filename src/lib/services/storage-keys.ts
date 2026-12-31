@@ -1,5 +1,7 @@
 import path from "node:path";
 
+import { thumbnailNameFor } from "../document-versions/keys.ts";
+
 const STORAGE_ROOT_SEGMENT = "users";
 const ENVELOPE_ROOT_SEGMENT = "envelopes";
 const TEMPLATE_ROOT_SEGMENT = "templates";
@@ -81,7 +83,7 @@ export function buildEnvelopeThumbnailKey(
       ? sourceFolder
       : buildEnvelopePrefix(input);
 
-  return path.posix.join(folder, "thumbnail.jpg");
+  return path.posix.join(folder, thumbnailNameFor(input.sourcePdfKey));
 }
 
 /**

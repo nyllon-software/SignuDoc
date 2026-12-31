@@ -205,6 +205,11 @@ async function listFieldImagesForEnvelopeIds(
       FROM provider_signing_sessions
       WHERE envelope_id IN (${placeholders})
         AND revision_key <> ''
+      -- The files a document had before it was replaced.
+      UNION
+      SELECT envelope_id, unnest(ARRAY[pdf_key, thumbnail_key])
+      FROM envelope_document_versions
+      WHERE envelope_id IN (${placeholders})
     `,
     envelopeIds,
   );

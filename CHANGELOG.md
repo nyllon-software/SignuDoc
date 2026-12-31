@@ -8,6 +8,15 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- The PDF of a draft can be replaced, with **Replace document** on its page.
+  Signers, fields and settings stay; fields on pages that the new PDF does not
+  have are removed, and the sender is told how many. The earlier PDFs are kept
+  with the envelope for whoever can open it, and signers never see them. The
+  audit trail and the certificate have both files' SHA-256, and now also that
+  of the document that was sent.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

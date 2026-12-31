@@ -22,6 +22,7 @@ type EnvelopeSendRouteContext = {
 };
 
 type SendEnvelopeRequest = {
+  documentSha256?: unknown;
   expiresInDays?: unknown;
   reminderIntervalDays?: unknown;
   signatureLevel?: unknown;
@@ -104,6 +105,10 @@ export async function POST(
       },
       {
         database: getDb(),
+        expectedDocument:
+          typeof body.documentSha256 === "string"
+            ? body.documentSha256
+            : undefined,
       },
     );
 
