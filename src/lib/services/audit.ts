@@ -68,6 +68,75 @@ export function describeSignerCorrectedEvent(
   return `Signer corrected from ${formatSignerPerson(previousName, previousEmail)} to ${formatSignerPerson(name, email)}`;
 }
 
+/** Everyone a sent event says gets a copy. Addresses are missing once redacted. */
+export function readRecordedCopyRecipients(
+  metadata: Record<string, unknown> | null | undefined,
+): Record<string, unknown>[] {
+  return Array.isArray(metadata?.copyRecipients)
+    ? metadata.copyRecipients.filter(
+        (person): person is Record<string, unknown> =>
+          typeof person === "object" && person !== null,
+      )
+    : [];
+}
+
+/** Plain words for them, or null when the envelope was sent without any. */
+export function describeRecordedCopyRecipients(
+  metadata: Record<string, unknown> | null | undefined,
+): string | null {
+  const people = readRecordedCopyRecipients(metadata).map((person) =>
+    formatSignerPerson(
+      readMetadataString(person, "name"),
+      readMetadataString(person, "email"),
+    ),
+  );
+
+  return people.length > 0
+    ? `to get a copy once everyone has signed: ${people.join(", ")}`
+    : null;
+}
+
+/** Plain words for a copy_recipient_changed audit event. */
+export function describeCopyRecipientChangedEvent(
+  metadata: Record<string, unknown> | null | undefined,
+): string {
+  const person = formatSignerPerson(
+    readMetadataString(metadata, "recipientName"),
+    readMetadataString(metadata, "recipient"),
+  );
+
+  if (metadata?.change === "added") {
+    return `Copy recipient added: ${person}`;
+  }
+
+  if (metadata?.change === "removed") {
+    return `Copy recipient removed: ${person}`;
+  }
+
+  const previous = formatSignerPerson(
+    readMetadataString(metadata, "previousName"),
+    readMetadataString(metadata, "previousEmail"),
+  );
+
+  // Recipient certificates strip addresses, and a corrected address then
+  // leaves the same name twice.
+  return previous === person
+    ? `Copy recipient's email address corrected: ${person}`
+    : `Copy recipient corrected from ${previous} to ${person}`;
+}
+
+/** What a certificate and the CSV call an event. */
+export function labelAuditEvent(event: AuditEventRecord["event"]): string {
+  switch (event) {
+    case "copy_recipient_changed":
+      return "Copy recipient changed";
+    case "signer_corrected":
+      return "Signer corrected";
+    default:
+      return event;
+  }
+}
+
 export type RecordAuditEventInput = {
   /** Given when the event was already shown on a certificate under this id. */
   id?: string;

@@ -458,7 +458,13 @@ export async function exportSignerData(
           actor_email AS "actorEmail",
           ip_address AS "ipAddress",
           user_agent AS "userAgent",
-          metadata,
+          -- Without the other people who get a copy, and without whoever a
+          -- copy recipient's place belonged to before a correction.
+          CASE event
+            WHEN 'copy_recipient_changed'
+              THEN metadata - ARRAY['previousEmail', 'previousName']
+            ELSE metadata - 'copyRecipients'
+          END AS metadata,
           created_at AS "createdAt"
         FROM audit_events
         WHERE envelope_id = ANY($1::text[])

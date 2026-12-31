@@ -8,6 +8,14 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- Who gets a copy of the finished document can be changed after sending. Until
+  everyone has signed, the sender adds, corrects or removes copy recipients on
+  the envelope's page. Each change is in the audit trail and on the
+  certificate, and so is who was to get a copy at the start. Not for envelopes
+  in Part 11 mode.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

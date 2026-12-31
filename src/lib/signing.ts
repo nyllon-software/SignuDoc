@@ -3299,10 +3299,9 @@ async function submitSigningOnce(
       );
     }
 
-    const copyRecipients = await listCopyRecipientRows(
-      context.envelope.id,
-      database,
-    );
+    // Read below, once the envelope is locked: the sender can change who
+    // gets a copy until then.
+    let copyRecipients: CopyRecipientRecord[] = [];
     const storageIdentity = {
       envelopeId: context.envelope.id,
       userId: context.envelope.userId,
@@ -3356,6 +3355,8 @@ async function submitSigningOnce(
         if (stillToSign) {
           throw new SigningRouteChangedError();
         }
+
+        copyRecipients = await listCopyRecipientRows(context.envelope.id, tx);
 
         // The audit trail the certificate shows, read with the envelope and
         // its audit chain held: an event recorded since the link was opened

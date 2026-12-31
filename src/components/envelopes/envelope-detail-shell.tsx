@@ -13,6 +13,10 @@ import {
 import Link from "next/link";
 import { Fragment, type ReactNode, useState } from "react";
 
+import {
+  AddCopyRecipient,
+  CopyRecipientActions,
+} from "@/components/envelopes/copy-recipients-editor";
 import { DocumentThumbnail } from "@/components/shared/document-thumbnail";
 import { ShellButton } from "@/components/shared/form-shell";
 import { LocalTime } from "@/components/shared/local-time";
@@ -283,6 +287,9 @@ export function EnvelopeDetailShell({
     delivery: record.delivery,
     reminderIntervalDays,
   });
+  // Who gets a copy can change until everyone has signed.
+  const mayChangeCopies =
+    isOwnEnvelope && activeRecord.status === "sent" && !record.part11;
   // The document as it was sent, before anyone signed: while it is out for
   // signature, and once it was declined or voided. A completed envelope
   // has its signed PDF instead.
@@ -916,7 +923,7 @@ export function EnvelopeDetailShell({
       </section>
 
       <section
-        className="grid gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]"
+        className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]"
         data-animate="enter"
         data-animate-delay="1"
       >
@@ -1027,16 +1034,19 @@ export function EnvelopeDetailShell({
             })}
           </ol>
 
-          {record.copyRecipients && record.copyRecipients.length > 0 ? (
+          {(record.copyRecipients && record.copyRecipients.length > 0) ||
+          mayChangeCopies ? (
             <div className="mt-6">
               <h3 className="text-[0.9375rem] font-extrabold text-(--fg)">
                 Receives a copy
               </h3>
               <p className="mt-1 text-sm leading-6 text-(--secondary)">
-                {describeCopyRecipientDelivery(activeRecord.status)}
+                {record.copyRecipients?.length
+                  ? describeCopyRecipientDelivery(activeRecord.status)
+                  : "Nobody yet."}
               </p>
               <ul className="mt-3 space-y-2">
-                {record.copyRecipients.map((recipient) => (
+                {record.copyRecipients?.map((recipient) => (
                   <li className="well px-4 py-3" key={recipient.id}>
                     <p className="truncate text-[0.9375rem] font-bold text-(--fg)">
                       {recipient.name}
@@ -1044,9 +1054,18 @@ export function EnvelopeDetailShell({
                     <p className="truncate text-sm text-(--secondary)">
                       {recipient.email}
                     </p>
+                    {mayChangeCopies ? (
+                      <CopyRecipientActions
+                        envelopeId={envelopeId}
+                        person={recipient}
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>
+              {mayChangeCopies ? (
+                <AddCopyRecipient envelopeId={envelopeId} />
+              ) : null}
             </div>
           ) : null}
         </article>
@@ -1078,7 +1097,7 @@ export function EnvelopeDetailShell({
                     timestamp={event.timestamp}
                   />
                 </p>
-                <p className="mt-0.5 text-sm leading-6 text-(--fg)">
+                <p className="mt-0.5 text-sm leading-6 wrap-anywhere text-(--fg)">
                   {event.deadlineAt === undefined ? (
                     event.description
                   ) : (

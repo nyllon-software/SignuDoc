@@ -83,6 +83,7 @@ import { getBranding, readStoredSettings } from "./settings.ts";
 import { type RecipientRole, type SignatureMeaning } from "./types/domain.ts";
 import { importPdfDocument } from "./services/document-import.ts";
 import {
+  describeCopyRecipientChangedEvent,
   describeSignerCorrectedEvent,
   listAuditEventsForEnvelope,
   lockEnvelopeAuditChain,
@@ -632,6 +633,7 @@ const TIMELINE_TONE_MAP: Record<
   rejected: "danger",
   consented: "neutral",
   copied: "accent",
+  copy_recipient_changed: "neutral",
   created: "accent",
   deadline_changed: "neutral",
   declined: "danger",
@@ -1955,6 +1957,8 @@ export function buildTimelineDescription(event: AuditEventRecord): string {
       return "Deadline passed before everyone signed";
     case "signer_corrected":
       return describeSignerCorrectedEvent(event.metadata);
+    case "copy_recipient_changed":
+      return describeCopyRecipientChangedEvent(event.metadata);
     default:
       return event.event;
   }
@@ -3308,6 +3312,15 @@ export async function sendDraftEnvelope(
           metadata: {
             ...(input.apiKeyId ? { apiKeyId: input.apiKeyId } : {}),
             ...(delivery === "embedded" ? { delivery } : {}),
+            // They can change until everyone has signed, so who they were
+            // at the start is on record.
+            ...(checkedParties.copyRecipients.length > 0
+              ? {
+                  copyRecipients: checkedParties.copyRecipients.map(
+                    ({ email, id, name }) => ({ email, name, signerId: id }),
+                  ),
+                }
+              : {}),
             // The send route refuses a send without this confirmation.
             expiresAt,
             reminderIntervalDays,
