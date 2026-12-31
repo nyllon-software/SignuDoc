@@ -112,6 +112,30 @@ test("an administrator shares a template with everyone, and stops", async ({
       await expect(templateItem(colleaguePage)).toHaveCount(0);
 
       await adminPage.goto("/templates");
+
+      // However many buttons there are, the name is there to be read.
+      const size = adminPage.viewportSize()!;
+
+      for (const width of [390, 640, 768, 900, 1024, 1280]) {
+        await adminPage.setViewportSize({ height: size.height, width });
+
+        const name = await templateItem(adminPage)
+          .getByRole("heading")
+          .evaluate((heading) => ({
+            covered: heading.scrollWidth > heading.clientWidth,
+            page: document.documentElement.scrollWidth > window.innerWidth,
+          }));
+
+        expect(name, `at ${String(width)} px`).toEqual({
+          covered: false,
+          page: false,
+        });
+        await adminPage.screenshot({
+          path: testInfo.outputPath(`templates-${String(width)}.png`),
+        });
+      }
+
+      await adminPage.setViewportSize(size);
       await templateItem(adminPage)
         .getByRole("button", {
           name: `Share the template ${TEMPLATE} with everyone`,

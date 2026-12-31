@@ -16,6 +16,11 @@ release says when it does.
   and the site audit trail says who it was shared with. A migration adds
   `templates.shared_with_everyone`.
 
+### Fixed
+
+- In a window narrower than a desktop's, a template's buttons no longer cover
+  its name under Templates.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

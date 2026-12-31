@@ -99,10 +99,10 @@ export function TemplatesShell({
 
     return (
       <li
-        className="well flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+        className="well flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between"
         key={template.id}
       >
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 space-y-2 lg:min-w-60">
           <h3 className="truncate text-[1.0625rem] font-extrabold text-(--fg)">
             {template.name}
           </h3>
@@ -145,7 +145,7 @@ export function TemplatesShell({
             </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
           {isOwn || isAdmin ? (
             <button
               aria-label={`Delete the template ${template.name}`}
