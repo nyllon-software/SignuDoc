@@ -7,6 +7,7 @@ import {
   type AuditEventRecord,
   type EnvelopeRecord,
 } from "../schemas/envelope.ts";
+import { getFieldTextMaxSize } from "../field-text-size.ts";
 import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
@@ -497,7 +498,11 @@ function getTextFieldBox(rect: { heightPt: number; widthPt: number }) {
     maxHeight,
     maxWidth: Math.max(MIN_FIELD_TEXT_SIZE, rect.widthPt - padding * 2),
     padding,
-    preferredSize: Math.min(maxHeight, rect.heightPt * 0.64),
+    preferredSize: Math.min(
+      maxHeight,
+      rect.heightPt * 0.64,
+      getFieldTextMaxSize() ?? Number.POSITIVE_INFINITY,
+    ),
   };
 }
 

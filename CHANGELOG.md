@@ -8,6 +8,12 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- `FIELD_TEXT_MAX_SIZE` sets the largest size, in points, that a typed value
+  is drawn at on the finished document. Unset, as before, a value grows with
+  its box.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

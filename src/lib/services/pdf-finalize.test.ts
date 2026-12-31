@@ -782,6 +782,32 @@ test("a short text answer is still drawn on one line", async () => {
   );
 });
 
+test("with FIELD_TEXT_MAX_SIZE a short answer in a tall box is drawn no larger", async () => {
+  const before = process.env.FIELD_TEXT_MAX_SIZE;
+
+  try {
+    delete process.env.FIELD_TEXT_MAX_SIZE;
+    const [grown] = await extractTextItems(
+      await renderOneTextField("Approved"),
+    );
+
+    process.env.FIELD_TEXT_MAX_SIZE = "10";
+    const [capped] = await extractTextItems(
+      await renderOneTextField("Approved"),
+    );
+
+    assert.ok(grown && capped);
+    assert.ok(grown.height > 15, `drawn at ${String(grown.height)}`);
+    assert.ok(capped.height <= 10.01, `drawn at ${String(capped.height)}`);
+  } finally {
+    if (before === undefined) {
+      delete process.env.FIELD_TEXT_MAX_SIZE;
+    } else {
+      process.env.FIELD_TEXT_MAX_SIZE = before;
+    }
+  }
+});
+
 const ISSUE_90_ANSWER = `BEGIN ${"W".repeat(240)} FINISH-MARKER`;
 
 test("an answer already accepted that is too long is drawn whole, not cut off", async () => {
