@@ -52,7 +52,8 @@ import {
 //
 // A template is its owner's alone until they share it with their teams.
 // Then everyone on a team with the owner can see it and use it, as can an
-// administrator, who may also delete it. Only the owner shares it or stops
+// administrator, who may also delete it. An administrator can share one of
+// their own with everyone who has an account. Only the owner shares it or stops
 // sharing it. A draft made from it is an ordinary draft of the person who
 // made it, like one made from their own template. Private templates stay
 // private from administrators too, as drafts do.
@@ -107,6 +108,7 @@ type TemplateRow = {
   ownerUserId: string;
   pageCount: number;
   roles: unknown;
+  sharedWithEveryone: boolean;
   sharedWithTeams: boolean;
   sourcePdfFilename: string;
   sourcePdfKey: string;
@@ -130,6 +132,8 @@ export type TemplateListItem = {
   roleNames: string[];
   /** Where to finish setting it up, when it is not ready and can be. */
   setUpHref: string | null;
+  /** Shared with everyone who has an account, the owner's teams included. */
+  sharedWithEveryone: boolean;
   sharedWithTeams: boolean;
 };
 
@@ -172,6 +176,7 @@ const TEMPLATE_COLUMNS = `
   templates.source_pdf_filename AS "sourcePdfFilename",
   templates.created_at AS "createdAt",
   templates.user_id AS "ownerUserId",
+  templates.shared_with_everyone AS "sharedWithEveryone",
   templates.shared_with_teams AS "sharedWithTeams",
   owner.email AS "ownerEmail",
   owner.name AS "ownerName"
@@ -190,14 +195,18 @@ function isAdminCondition(viewer: string): string {
 /**
  * SQL that is true when the account `viewer` may see and use the template
  * row: it is theirs, or it is shared and they are on a team with its owner
- * or are an administrator.
+ * or are an administrator, or it is shared with everyone.
  */
 export function templateVisibleCondition(viewer: string): string {
   return `(
     templates.user_id = ${viewer}
     OR (
       templates.shared_with_teams
-      AND (${sharesTeamCondition(viewer, "templates")} OR ${isAdminCondition(viewer)})
+      AND (
+        templates.shared_with_everyone
+        OR ${sharesTeamCondition(viewer, "templates")}
+        OR ${isAdminCondition(viewer)}
+      )
     )
   )`;
 }
@@ -325,6 +334,7 @@ export async function listTemplatesForUser(
         roles.success
           ? `/templates/${encodeURIComponent(row.id)}/prepare`
           : null,
+      sharedWithEveryone: row.sharedWithEveryone,
       sharedWithTeams: row.sharedWithTeams,
     };
   });
@@ -999,8 +1009,9 @@ export async function deleteTemplate(
 }
 
 /**
- * Shares the owner's template with their teams, or stops sharing it. Only
- * the owner may. Drafts already made from it are their makers' and stay.
+ * Shares the owner's template with their teams, or with everyone, or stops
+ * sharing it. Only the owner may, and only an administrator may share with
+ * everyone. Drafts already made from it are their makers' and stay.
  * Returns the template, or null when sharing was already as asked.
  */
 export async function setTemplateSharing(
@@ -1008,12 +1019,25 @@ export async function setTemplateSharing(
   templateId: string,
   input: unknown,
   database: DbExecutor = getDb(),
-): Promise<(TemplateReference & { sharedWithTeams: boolean }) | null> {
-  const { sharedWithTeams } = templateSharingSchema.parse(input);
-  const current = await queryOne<{ name: string; sharedWithTeams: boolean }>(
+): Promise<
+  | (TemplateReference & {
+      sharedWithEveryone: boolean;
+      sharedWithTeams: boolean;
+    })
+  | null
+> {
+  const asked = templateSharingSchema.parse(input);
+  const current = await queryOne<{
+    name: string;
+    sharedWithEveryone: boolean;
+    sharedWithTeams: boolean;
+  }>(
     database,
     `
-      SELECT name, shared_with_teams AS "sharedWithTeams"
+      SELECT
+        name,
+        shared_with_everyone AS "sharedWithEveryone",
+        shared_with_teams AS "sharedWithTeams"
       FROM templates
       WHERE id = $1 AND user_id = $2
     `,
@@ -1024,24 +1048,53 @@ export async function setTemplateSharing(
     throw new TemplateError("Template not found.", 404);
   }
 
-  if (current.sharedWithTeams === sharedWithTeams) {
+  // Asked only to share with the teams, who see it already, a template that
+  // everyone sees stays as it is.
+  const sharedWithEveryone =
+    asked.sharedWithEveryone ??
+    (asked.sharedWithTeams && current.sharedWithEveryone);
+  const sharedWithTeams = asked.sharedWithTeams || sharedWithEveryone;
+
+  if (
+    current.sharedWithTeams === sharedWithTeams &&
+    current.sharedWithEveryone === sharedWithEveryone
+  ) {
     return null;
   }
 
-  await database.query(
+  // Whether the owner is an administrator is asked in the statement that
+  // shares, so a role taken away a moment ago does not count.
+  const updated = await database.query(
     `
       UPDATE templates
-      SET shared_with_teams = $3, updated_at = $4
-      WHERE id = $1 AND user_id = $2
+      SET
+        shared_with_teams = $3,
+        shared_with_everyone = $4,
+        updated_at = $5
+      WHERE id = $1 AND user_id = $2 AND (NOT $4 OR ${isAdminCondition("$2")})
     `,
-    [templateId, userId, sharedWithTeams, Math.floor(Date.now() / 1000)],
+    [
+      templateId,
+      userId,
+      sharedWithTeams,
+      sharedWithEveryone,
+      Math.floor(Date.now() / 1000),
+    ],
   );
+
+  if (updated.rowCount === 0 && sharedWithEveryone) {
+    throw new TemplateError(
+      "Only an administrator can share a template with everyone.",
+      403,
+    );
+  }
 
   return {
     id: templateId,
     name: current.name,
     ownerEmail: null,
     ownerUserId: userId,
+    sharedWithEveryone,
     sharedWithTeams,
   };
 }

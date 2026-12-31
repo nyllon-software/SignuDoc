@@ -164,7 +164,9 @@ function describeEvent(event: SystemAuditEvent): string {
           ? `"${metadata.templateName}"`
           : null,
         metadata.shared === true
-          ? "shared with teams"
+          ? metadata.everyone === true
+            ? "shared with everyone"
+            : "shared with teams"
           : metadata.shared === false
             ? "private"
             : null,
