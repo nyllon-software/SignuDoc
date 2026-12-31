@@ -6,6 +6,7 @@ import {
   queryOne,
   withTransaction,
 } from "./db/connection.ts";
+import { describeDomainAdministrator } from "./admin-domains.ts";
 import { revokeApiKeysForUser } from "./api-keys.ts";
 import { CURRENT_IDENTITY_VERIFIED_AT_SQL } from "./part11.ts";
 import type { RequestClient } from "./security/request.ts";
@@ -286,6 +287,13 @@ export async function setPersonRole(
         );
       }
     } else {
+      // The role would come back at the next sign-in.
+      const refusal = describeDomainAdministrator(target);
+
+      if (refusal) {
+        throw new PeopleError(refusal, 409);
+      }
+
       // The administrator who stays, and who takes over the records.
       keeperId = await findRecordKeeper(targetUserId, tx);
 

@@ -8,6 +8,13 @@ release says when it does.
 
 ## [Unreleased]
 
+### Added
+
+- `ADMIN_EMAIL_DOMAINS` makes everyone with a confirmed address at the domains
+  it names an administrator when they sign in, for an organization where
+  everybody is one. The site audit trail records it, and the role cannot be
+  taken away while the setting names the domain. Unset, nothing changes.
+
 ## [0.10.0] - 2026-12-22
 
 Templates can be shared with a team and set up straight from a PDF, and small

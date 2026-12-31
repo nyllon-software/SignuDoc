@@ -32,6 +32,7 @@ import {
   getSettings,
   isMissingSchemaError,
 } from "../settings.ts";
+import { domainAdministratorHooks } from "../admin-domain-role.ts";
 import { enforceSessionLimits } from "../session-controls.ts";
 import { clearFailedSignIns } from "../sign-in-security.ts";
 import {
@@ -447,6 +448,7 @@ export function createAppAuth({
         });
       },
     },
+    databaseHooks: domainAdministratorHooks(env),
     hooks: {
       // The sign-up rule, asked before anything else so the person filling
       // in the form is told. The same rule is enforced again in
