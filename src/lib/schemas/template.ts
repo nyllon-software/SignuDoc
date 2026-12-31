@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  MAX_COPY_RECIPIENTS_PER_ENVELOPE,
   MAX_SIGNERS_CEILING,
   recipientRoles,
   signatureMeanings,
@@ -125,6 +126,12 @@ export const useTemplateSchema = z.object({
   // The roles' ids in the order the form showed them, so a reorder made
   // in the meantime is refused rather than giving people the wrong fields.
   roleIds: z.array(idSchema).max(MAX_SIGNERS_CEILING).optional(),
+  // Who gets the finished document without signing. A template keeps no
+  // names or addresses, so these are given with the signers, each time.
+  copyRecipients: z
+    .array(z.object({ email: emailSchema, name: nameSchema }))
+    .max(MAX_COPY_RECIPIENTS_PER_ENVELOPE)
+    .optional(),
 });
 
 export type TemplateRole = z.infer<typeof templateRoleSchema>;

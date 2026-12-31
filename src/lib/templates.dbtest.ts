@@ -256,6 +256,73 @@ test("a meaning given for a signer is kept on the draft made from a template", a
   );
 });
 
+test("a draft made from a template gets the copy recipients given for it", async () => {
+  const userId = await createUser();
+  const { envelopeId: originalId } = await createPreparedDraft(userId);
+  const template = await saveEnvelopeAsTemplate(
+    userId,
+    originalId,
+    { name: "Lease" },
+    { database, storageService },
+  );
+  const people = {
+    signers: [
+      { email: "tess@example.test", name: "Tess Tenant" },
+      { email: "lou@example.test", name: "Lou Landlord" },
+    ],
+    title: "Lease for 4 Mill Lane",
+  };
+  const made = await createDraftFromTemplate(
+    userId,
+    template.id,
+    {
+      ...people,
+      copyRecipients: [
+        { email: "files@example.test", name: "Files" },
+        { email: "legal@example.test", name: "Legal" },
+      ],
+    },
+    { database, storageService },
+  );
+  const saved = await database.query<{ email: string; role: string }>(
+    `select email, role from signers where envelope_id = $1 order by role, email`,
+    [made.envelopeId],
+  );
+
+  assert.deepEqual(
+    saved.rows.map((row) => [row.role, row.email]),
+    [
+      ["cc", "files@example.test"],
+      ["cc", "legal@example.test"],
+      ["signer", "lou@example.test"],
+      ["signer", "tess@example.test"],
+    ],
+  );
+
+  const plain = await createDraftFromTemplate(userId, template.id, people, {
+    database,
+    storageService,
+  });
+  const none = await database.query(
+    `select 1 from signers where envelope_id = $1 and role = 'cc'`,
+    [plain.envelopeId],
+  );
+
+  assert.equal(none.rowCount, 0);
+
+  await assert.rejects(
+    createDraftFromTemplate(
+      userId,
+      template.id,
+      {
+        ...people,
+        copyRecipients: [{ email: "lou@example.test", name: "Lou again" }],
+      },
+      { database, storageService },
+    ),
+  );
+});
+
 test("a draft made from a template has the fields on the people named for it", async () => {
   const userId = await createUser();
   const { envelopeId: originalId } = await createPreparedDraft(userId);
